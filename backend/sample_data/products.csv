@@ -1,0 +1,21 @@
+product_id,product_name,category
+P001,Wireless Mouse,Electronics
+P002,Mechanical Keyboard,Electronics
+P003,USB-C Hub,Electronics
+P004,Laptop Stand,Electronics
+P005,Noise Cancelling Headphones,Electronics
+P006,Cotton T-Shirt,Fashion
+P007,Slim Fit Jeans,Fashion
+P008,Running Sneakers,Fashion
+P009,Leather Wallet,Fashion
+P010,Ceramic Coffee Mug,Home & Kitchen
+P011,Stainless Steel Water Bottle,Home & Kitchen
+P012,Non-Stick Frying Pan,Home & Kitchen
+P013,Bamboo Cutting Board,Home & Kitchen
+P014,LED Desk Lamp,Home & Kitchen
+P015,Python Crash Course,Books
+P016,Clean Code,Books
+P017,Atomic Habits,Books
+P018,Yoga Mat,Sports
+P019,Resistance Bands Set,Sports
+P020,Jump Rope,Sports
