@@ -1,32 +1,32 @@
 import SwiftUI
 
-/// Chat-style interface for the RetailFlow Assistant.
+/// Guided assistant panel with topic buttons and insight display.
 ///
-/// Displays a scrollable message list with differentiated user and assistant
-/// bubbles, suggested prompt chips, a text input field, and a send button.
-/// Shows a loading indicator when the assistant is generating a response.
+/// Replaces the previous chat-based interface with a card-based
+/// guided question panel. Users select from predefined topics to
+/// generate data-grounded insights.
 struct AssistantView: View {
     @StateObject private var viewModel = AssistantViewModel()
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
             assistantHeader
 
             Divider()
 
-            // Messages
-            messagesArea
-
-            // Suggested prompts (shown when there are few messages)
-            if viewModel.messages.count <= 2 {
-                suggestedPromptsBar
+            if viewModel.hasData {
+                ScrollView {
+                    VStack(spacing: 24) {
+                        topicGrid
+                        insightCard
+                    }
+                    .padding(24)
+                }
+            } else {
+                Spacer()
+                noDataState
+                Spacer()
             }
-
-            Divider()
-
-            // Input bar
-            inputBar
         }
         .background(Color.platformWindowBackground)
         .onAppear {
@@ -34,6 +34,8 @@ struct AssistantView: View {
         }
     }
 
+
+    // MARK: - Header
 
     private var assistantHeader: some View {
         HStack(spacing: 12) {
@@ -43,7 +45,7 @@ struct AssistantView: View {
                         LinearGradient(
                             colors: [
                                 Color(hue: 0.58, saturation: 0.7, brightness: 0.9),
-                                Color(hue: 0.72, saturation: 0.6, brightness: 0.85)
+                                Color(hue: 0.72, saturation: 0.6, brightness: 0.85),
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -66,7 +68,7 @@ struct AssistantView: View {
                         .fill(viewModel.hasData ? Color.green : Color.orange)
                         .frame(width: 6, height: 6)
 
-                    Text(viewModel.hasData ? "Connected to dashboard data" : "Loading data…")
+                    Text(statusText)
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -74,13 +76,11 @@ struct AssistantView: View {
 
             Spacer()
 
-            Button(action: { viewModel.refreshData() }) {
+            Button(action: { viewModel.refresh() }) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
             }
-            
-            
             .buttonStyle(.plain)
             .help("Refresh dashboard data")
         }
@@ -89,311 +89,322 @@ struct AssistantView: View {
         .background(Color.platformControlBackground.opacity(0.5))
     }
 
-
-    private var messagesArea: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView {
-                LazyVStack(spacing: 16) {
-                    ForEach(viewModel.messages) { message in
-                        MessageBubbleView(message: message)
-                            .id(message.id)
-                    }
-
-                    if viewModel.isLoading {
-                        typingIndicator
-                            .id("typing-indicator")
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-            }
-            .onChange(of: viewModel.messages.count) {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    if let lastMessage = viewModel.messages.last {
-                        scrollProxy.scrollTo(lastMessage.id, anchor: .bottom)
-                    }
-                }
-            }
-            .onChange(of: viewModel.isLoading) {
-                if viewModel.isLoading {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        scrollProxy.scrollTo("typing-indicator", anchor: .bottom)
-                    }
-                }
-            }
+    private var statusText: String {
+        if !viewModel.hasData {
+            return "No data loaded"
+        } else if viewModel.isAIAvailable {
+            return "Apple Intelligence available"
+        } else {
+            return "Connected to dashboard data"
         }
     }
 
 
-    private var typingIndicator: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            assistantAvatar
+    // MARK: - Topic Grid
 
-            HStack(spacing: 6) {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle()
-                        .fill(Color.secondary.opacity(0.5))
-                        .frame(width: 8, height: 8)
-                        .scaleEffect(1.0)
-                        .animation(
-                            .easeInOut(duration: 0.6)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(index) * 0.2),
-                            value: viewModel.isLoading
-                        )
+    private var topicGrid: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("What would you like to know?")
+                .font(.title3)
+                .fontWeight(.semibold)
+
+            LazyVGrid(columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12),
+            ], spacing: 12) {
+                ForEach(AssistantTopic.allCases.dropLast()) { topic in
+                    topicButton(topic)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color.platformControlBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-            Spacer(minLength: 60)
-        }
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
-    }
-
-    private var assistantAvatar: some View {
-        ZStack {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hue: 0.58, saturation: 0.7, brightness: 0.9),
-                            Color(hue: 0.72, saturation: 0.6, brightness: 0.85)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 28, height: 28)
-
-            Image(systemName: "sparkles")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
+            // "What to Focus On" as a full-width button
+            if let focusTopic = AssistantTopic.allCases.last {
+                topicButton(focusTopic)
+            }
         }
     }
 
-
-    private var suggestedPromptsBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+    private func topicButton(_ topic: AssistantTopic) -> some View {
+        Button(action: { viewModel.selectTopic(topic) }) {
             HStack(spacing: 10) {
-                ForEach(viewModel.suggestedPrompts) { prompt in
-                    Button(action: {
-                        viewModel.sendSuggestedPrompt(prompt)
-                    }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: prompt.icon)
-                                .font(.system(size: 12))
-                            Text(prompt.label)
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(Color.platformControlBackground)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.primary)
+                Image(systemName: topic.icon)
+                    .font(.system(size: 16))
+                    .foregroundColor(iconColor(for: topic))
+                    .frame(width: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(topic.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text(topic.description)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if viewModel.activeTopic == topic && viewModel.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary.opacity(0.5))
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 14)
             .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(buttonBackground(for: topic))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(buttonBorder(for: topic), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isLoading)
+    }
+
+    private func iconColor(for topic: AssistantTopic) -> Color {
+        switch topic {
+        case .salesSummary:        return .blue
+        case .topProducts:         return .orange
+        case .monthlyTrend:        return .green
+        case .topCustomers:        return .purple
+        case .categoryPerformance: return .pink
+        case .dataQuality:         return .teal
+        case .whatToFocus:         return .yellow
         }
     }
 
+    private func buttonBackground(for topic: AssistantTopic) -> Color {
+        if viewModel.currentInsight?.topic == topic {
+            return iconColor(for: topic).opacity(0.08)
+        }
+        return Color.platformControlBackground
+    }
 
-    private var inputBar: some View {
-        HStack(spacing: 12) {
-            TextField("Ask about your sales performance…", text: $viewModel.inputText)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.platformControlBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
-                )
-                .onSubmit {
-                    viewModel.sendMessage()
-                }
+    private func buttonBorder(for topic: AssistantTopic) -> Color {
+        if viewModel.currentInsight?.topic == topic {
+            return iconColor(for: topic).opacity(0.3)
+        }
+        return Color.secondary.opacity(0.15)
+    }
 
-            Button(action: { viewModel.sendMessage() }) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    ? [Color.secondary.opacity(0.3), Color.secondary.opacity(0.3)]
-                                    : [
-                                        Color(hue: 0.58, saturation: 0.7, brightness: 0.9),
-                                        Color(hue: 0.72, saturation: 0.6, brightness: 0.85)
-                                    ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 36, height: 36)
 
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                }
+    // MARK: - Insight Card
+
+    @ViewBuilder
+    private var insightCard: some View {
+        if viewModel.isLoading && viewModel.currentInsight == nil {
+            loadingCard
+        } else if let insight = viewModel.currentInsight {
+            insightResultCard(insight)
+        } else {
+            emptyInsightCard
+        }
+    }
+
+    private var loadingCard: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Generating insight…")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
             }
-            .buttonStyle(.plain)
-            .disabled(viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isLoading)
+
+            // Shimmer placeholder lines
+            VStack(alignment: .leading, spacing: 8) {
+                shimmerLine(width: 0.9)
+                shimmerLine(width: 0.75)
+                shimmerLine(width: 0.6)
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .background(Color.platformControlBackground.opacity(0.5))
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.platformControlBackground)
+        )
     }
-}
 
+    private func shimmerLine(width: Double) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(Color.secondary.opacity(0.1))
+            .frame(height: 12)
+            .frame(maxWidth: .infinity)
+            .scaleEffect(x: width, y: 1, anchor: .leading)
+    }
 
-/// A single chat bubble for either a user or assistant message.
-struct MessageBubbleView: View {
-    let message: ChatMessage
+    private func insightResultCard(_ insight: InsightResult) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Header with topic and source badge
+            HStack(alignment: .center) {
+                Image(systemName: insight.topic.icon)
+                    .font(.system(size: 14))
+                    .foregroundColor(iconColor(for: insight.topic))
 
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            if message.role == .user {
-                Spacer(minLength: 60)
-                userBubble
+                Text(insight.topic.title)
+                    .font(.headline)
+
+                sourceBadge(insight.source)
+
+                Spacer()
+
+                // Regenerate button
+                Button(action: { viewModel.regenerate() }) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.isLoading)
+                .help("Regenerate insight")
+
+                // Copy button
+                Button(action: {
+                    #if os(macOS)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(insight.text, forType: .string)
+                    #endif
+                }) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Copy to clipboard")
+            }
+
+            // Loading overlay for regeneration
+            if viewModel.isLoading {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Regenerating…")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
             } else {
-                assistantBubble
-                Spacer(minLength: 60)
-            }
-        }
-    }
-
-    private var userBubble: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Text(message.text)
-                .font(.body)
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(
-                    LinearGradient(
-                        colors: [
-                            Color(hue: 0.58, saturation: 0.7, brightness: 0.9),
-                            Color(hue: 0.65, saturation: 0.6, brightness: 0.85)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(ChatBubbleShape(isUser: true))
-
-            Text(formatTime(message.timestamp))
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private var assistantBubble: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            // Avatar
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(hue: 0.58, saturation: 0.7, brightness: 0.9),
-                                Color(hue: 0.72, saturation: 0.6, brightness: 0.85)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 28, height: 28)
-
-                Image(systemName: "sparkles")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(message.text)
+                // Response text
+                Text(insight.text)
                     .font(.body)
                     .foregroundColor(.primary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.platformControlBackground)
-                    .clipShape(ChatBubbleShape(isUser: false))
-
-                HStack(spacing: 8) {
-                    Text(formatTime(message.timestamp))
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-
-                    if let source = message.source {
-                        HStack(spacing: 3) {
-                            Image(systemName: source == .guardrail ? "shield.fill" : "sparkles")
-                                .font(.system(size: 8))
-                            Text(source.rawValue)
-                                .font(.system(size: 10))
-                        }
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(
-                            Capsule()
-                                .fill(Color.secondary.opacity(0.1))
-                        )
-                    }
-                }
+                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
+
+            // Disclaimer
+            Divider()
+
+            HStack(spacing: 4) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 10))
+                Text("Based on available dashboard data only. Cost, profit, and inventory data not included.")
+                    .font(.system(size: 10))
+            }
+            .foregroundColor(.secondary.opacity(0.7))
         }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.platformControlBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    insight.source == .guardrail
+                        ? Color.orange.opacity(0.3)
+                        : iconColor(for: insight.topic).opacity(0.2),
+                    lineWidth: 1
+                )
+        )
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .animation(.easeOut(duration: 0.3), value: insight.id)
     }
 
-    private func formatTime(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: date)
+    private func sourceBadge(_ source: InsightResult.Source) -> some View {
+        let color: Color
+        let icon: String
+
+        switch source {
+        case .appleIntelligence:
+            color = .purple
+            icon = "sparkles"
+        case .ruleBased:
+            color = .gray
+            icon = "gearshape.fill"
+        case .guardrail:
+            color = .orange
+            icon = "shield.fill"
+        }
+
+        return HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 9))
+            Text(source.rawValue)
+                .font(.system(size: 10, weight: .medium))
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.12))
+        .foregroundColor(color)
+        .clipShape(Capsule())
+    }
+
+    private var emptyInsightCard: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "text.bubble")
+                .font(.system(size: 28))
+                .foregroundColor(.secondary.opacity(0.4))
+
+            Text("Select a topic above to generate an insight")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.platformControlBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 1)
+        )
+    }
+
+
+    // MARK: - No Data State
+
+    private var noDataState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "chart.bar.fill")
+                .font(.system(size: 56))
+                .foregroundColor(.secondary.opacity(0.4))
+
+            Text("No Dashboard Data")
+                .font(.title3)
+                .fontWeight(.medium)
+
+            Text("Import your CSV files and run the ETL pipeline to enable the assistant.")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 400)
+
+            Button(action: { viewModel.refresh() }) {
+                Label("Retry", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(48)
     }
 }
-
-
-/// Custom shape for chat bubbles with a tail on the appropriate side.
-struct ChatBubbleShape: Shape {
-    let isUser: Bool
-
-    func path(in rect: CGRect) -> Path {
-        let radius: CGFloat = 18
-        let tailSize: CGFloat = 6
-
-        var path = Path()
-
-        if isUser {
-            // User bubble: rounded with tail on bottom-right
-            path.addRoundedRect(
-                in: CGRect(x: rect.minX, y: rect.minY,
-                           width: rect.width - tailSize, height: rect.height),
-                cornerSize: CGSize(width: radius, height: radius),
-                style: .continuous
-            )
-        } else {
-            // Assistant bubble: rounded with tail on bottom-left
-            path.addRoundedRect(
-                in: CGRect(x: rect.minX + tailSize, y: rect.minY,
-                           width: rect.width - tailSize, height: rect.height),
-                cornerSize: CGSize(width: radius, height: radius),
-                style: .continuous
-            )
-        }
-
-        return path
-    }
-}
-

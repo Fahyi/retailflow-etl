@@ -40,8 +40,8 @@ The two components communicate over `localhost` HTTP. The backend must be starte
 | **Dashboard** | Metric cards (Total Revenue, Total Orders, AOV) and 4 interactive Swift Charts |
 | **Data Preview** | View first 50 rows of each CSV with validation metadata |
 | **ETL Log** | Full audit trail: extraction counts, transformation stats, load status |
-| **AI Assistant** | Chat-based assistant that answers questions about your sales data |
-| **Business Insight** | Auto-generated plain-language summary of sales performance |
+| **AI Assistant** | Guided insight panel with 7 analysis topics powered by Apple Foundation Models with rule-based fallback |
+| **Business Insight** | Auto-generated plain-language summary of sales performance on the dashboard |
 | **Guardrails** | Blocks unsupported questions (profit margin, costs, inventory, off-topic) |
 | **Health Check** | Graceful "Backend not connected" screen if server is down |
 
@@ -148,11 +148,25 @@ The ETL pipeline processes three CSV files through a strict sequence:
 
 ## AI Assistant
 
-The RetailFlow Assistant is a chat interface that answers questions about your sales data. It uses a tiered approach:
+The RetailFlow Assistant is a guided insight panel that generates data-grounded business analysis. Instead of a general chatbot, it provides 7 predefined analysis topics — each producing a concise, guardrailed response based only on available dashboard metrics.
 
-1. **Guardrail Check** — Prompts are first checked against blocked terms. Questions about profit margin, COGS, expenses, tax, inventory, or off-topic subjects are immediately rejected with an explanation.
-2. **Apple Foundation Models** — If available on the device, on-device AI generates contextual responses using dashboard data.
-3. **Rule-Based Fallback** — When Foundation Models are unavailable, a deterministic rule-based engine answers questions about revenue, orders, products, and categories.
+### How It Works
+
+1. **Guardrail Check** — Each topic is first validated against data availability. Questions about unsupported data (profit, costs, inventory) or off-topic subjects are immediately blocked with an explanation.
+2. **Apple Foundation Models** — If available on the device (macOS 26+), on-device AI generates contextual, natural-language responses grounded in the full dashboard data context.
+3. **Rule-Based Fallback** — When Foundation Models are unavailable, a deterministic template engine produces structured insights using the same data. Fallback responses are labeled as "Summary" (not "AI") to avoid misleading users.
+
+### Guided Topics
+
+| Topic | What It Analyzes |
+|-------|-----------------|
+| 📊 Sales Summary | Total revenue, orders, AOV, and revenue trend |
+| 🏆 Top Products | Best-selling products by revenue and quantity |
+| 📈 Monthly Trend | Revenue changes over time with month-over-month comparison |
+| 👥 Top Customers | Most active buyers by order count and spending |
+| 📦 Category Performance | Product category comparison by revenue |
+| 🔍 Data Quality | ETL pipeline results, data retention rate, excluded rows |
+| 💡 What to Focus On | Key business insight and one actionable recommendation |
 
 ### Guardrails
 
@@ -164,9 +178,11 @@ The assistant explicitly refuses questions about:
 | COGS, expenses, ad spend | No expense tracking |
 | Shipping cost, tax, marketplace fees | Not captured in CSV schema |
 | Inventory, stock, supplier | No inventory data |
+| Predictions, forecasts | No predictive model available |
 | Weather, politics, jokes, code | Out of scope for a retail assistant |
 
 When blocked, the assistant explains what data is available instead.
+
 
 ---
 
@@ -214,16 +230,20 @@ RetailFlowETL/
 │   │   │   ├── ETLLogView.swift          # Pipeline audit trail
 │   │   │   ├── DataPreviewView.swift     # Raw data preview
 │   │   │   ├── DashboardView.swift       # Charts + metrics + insight
-│   │   │   └── AssistantView.swift       # Chat interface
+│   │   │   └── AssistantView.swift       # Guided insight panel
 │   │   ├── ViewModels/                   # MVVM view models
 │   │   ├── Models/
 │   │   │   ├── APIModels.swift           # Codable API response structs
-│   │   │   ├── ChatMessage.swift         # Chat message model
+│   │   │   ├── BusinessContext.swift     # Structured data context for AI
+│   │   │   ├── AssistantTopic.swift      # Guided topic definitions + prompts
+│   │   │   ├── InsightResult.swift       # Insight result model
+│   │   │   ├── ChatMessage.swift         # Chat message model (legacy)
 │   │   │   └── Color+Extensions.swift    # Platform color helpers
 │   │   └── Services/
 │   │       ├── APIService.swift          # URLSession HTTP client
+│   │       ├── BusinessContextBuilder.swift # Data context assembler
 │   │       ├── AssistantGuardrail.swift   # Prompt safety filter
-│   │       ├── FoundationModelService.swift # Apple AI integration
+│   │       ├── FoundationModelService.swift # Apple Foundation Models
 │   │       └── RuleBasedFallbackService.swift # Deterministic fallback
 │   ├── project.yml                       # XcodeGen specification
 │   └── RetailFlowApp.xcodeproj/
@@ -312,7 +332,7 @@ Select the **RetailFlowApp_macOS** scheme in Xcode and press **⌘R** to build a
 5. **ETL Log tab** → Review extraction, transformation, and load stats
 6. **Data Preview tab** → Browse first 50 rows of each CSV with validation info
 7. **Dashboard tab** → View metric cards, 4 charts, and auto-generated business insight
-8. **Assistant tab** → Ask questions like "What is my total revenue?" or "What is my best-selling product?"
+8. **Assistant tab** → Select topics like "Sales Summary", "Top Products", or "What to Focus On" to generate data-grounded insights
 
 For a detailed demo script, see [DEMO.md](DEMO.md).
 
@@ -386,7 +406,7 @@ Architecture deep-dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [ ] **iOS Companion App** — Lightweight dashboard for on-the-go access (requires multipart upload)
 - [ ] **Apple Foundation Models** — On-device AI for richer, contextual insights (macOS 26+)
 - [ ] **Auto-Start Backend** — Launch FastAPI from within the SwiftUI app
-- [ ] **Cloud AI Integration** — External LLM providers (OpenRouter, Ollama) for enhanced AI
+
 - [ ] **Chart Animations** — Entry animations for Swift Charts
 - [ ] **PDF/Excel Export** — Export dashboard reports
 - [ ] **Custom Column Mapping** — Map arbitrary CSV column names to the expected schema
@@ -404,7 +424,7 @@ This project was built as a portfolio piece demonstrating:
 - **ETL engineering** — Real data pipeline with validation, cleaning, and transformation
 - **API design** — RESTful endpoints with Pydantic schemas and proper error handling
 - **Native app development** — SwiftUI with MVVM, Swift Charts, and async/await
-- **AI integration** — Tiered AI approach with guardrails and graceful fallbacks
+- **AI integration** — Local AI-assisted business insights using Apple Foundation Models with guardrailed prompts, data grounding, and deterministic fallback
 - **Software engineering** — Modular codebase, automated tests, and comprehensive documentation
 
 See [PRD.md](PRD.md) for the full product requirements document.
