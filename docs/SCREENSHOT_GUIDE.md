@@ -8,10 +8,10 @@ Capture the app at a wide desktop size so charts and tables have room to breathe
 
 | File | Screen | Capture State |
 |------|--------|---------------|
-| `docs/screenshots/import-page.png` | Import Data | Backend connected, sample data selected, all three CSV cards checked |
+| `docs/screenshots/import-page.png` | Import Data | Backend connected, **Use Sample Data** action visible |
 | `docs/screenshots/data-preview.png` | Data Preview | Orders tab selected, preview loaded, validation summary visible |
 | `docs/screenshots/dashboard.png` | Dashboard | ETL completed, metric cards and Pipeline Quality panel visible |
-| `docs/screenshots/assistant.png` | Assistant | Data loaded, one insight generated, source badge visible |
+| `docs/screenshots/assistant.png` | Assistant | Data loaded, guided topic grid visible |
 
 ## Preparation
 
@@ -41,7 +41,8 @@ Launch the app in Xcode using the `RetailFlowApp_macOS` scheme.
    - Total orders: `460`
    - Average order value: `$133.50`
    - Pipeline Quality: `539` extracted and `460` loaded
-6. Open **Assistant**, choose **Data Quality** or **Top Products**, and wait for the insight.
+6. Open **Assistant** and confirm the guided topic grid is available.
+7. For video recordings, choose **Data Quality** or **Top Products** and wait for the insight.
 
 ## Quality Bar
 
