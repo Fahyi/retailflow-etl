@@ -58,6 +58,14 @@ struct DashboardView: View {
                     Text("Last ETL run: \(lastRun)")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                } else if let latestLog = viewModel.latestLog {
+                    Text("Latest ETL run: \(viewModel.formattedRunTimestamp(latestLog.run_timestamp))")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else if viewModel.hasData {
+                    Text("Loaded dashboard data from the local backend")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 } else {
                     Text("Run ETL to populate charts and metrics")
                         .font(.caption)
@@ -177,7 +185,7 @@ struct DashboardView: View {
                 Text("Pipeline Quality")
                     .font(.headline)
 
-                Text("\(retentionPercent(log: log)) retained")
+                Text("\(retentionPercent(log: log)) of orders retained")
                     .font(.caption)
                     .fontWeight(.medium)
                     .padding(.horizontal, 8)

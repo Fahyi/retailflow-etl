@@ -117,6 +117,18 @@ class DataPreviewViewModel: ObservableObject {
         case .customers: customersPreview = nil
         }
     }
+
+    func validationIssue(for rowIndex: Int, in preview: PreviewResponse) -> PreviewValidationIssue? {
+        preview.invalid_preview_rows.first { $0.row_index == rowIndex }
+    }
+
+    func isInvalidCell(rowIndex: Int, column: String, preview: PreviewResponse) -> Bool {
+        validationIssue(for: rowIndex, in: preview)?.columns.contains(column) == true
+    }
+
+    func validationSummary(for issue: PreviewValidationIssue) -> String {
+        issue.reasons.joined(separator: "\n")
+    }
 }
 
 

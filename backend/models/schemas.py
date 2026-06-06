@@ -111,6 +111,13 @@ class PreviewCustomersRequest(BaseModel):
     customers_path: str = Field(..., description="Absolute path to customers.csv")
 
 
+class PreviewValidationIssue(BaseModel):
+    """A validation issue tied to a row included in the preview window."""
+    row_index: int = Field(..., description="Zero-based CSV data row index")
+    row_number: int = Field(..., description="One-based CSV data row number")
+    columns: List[str] = Field(..., description="Columns involved in this row's validation issues")
+    reasons: List[str] = Field(..., description="Human-readable validation reasons")
+
 
 class PreviewResponse(BaseModel):
     """Response for POST /preview/* endpoints."""
@@ -122,11 +129,14 @@ class PreviewResponse(BaseModel):
         ..., description="Required columns that are missing from the CSV"
     )
     invalid_rows_count: int = Field(
-        ..., description="Number of rows with null/empty values in required columns"
+        ..., description="Number of rows with invalid required, numeric, or date values"
+    )
+    invalid_preview_rows: List[PreviewValidationIssue] = Field(
+        default_factory=list,
+        description="Validation issues for invalid rows included in the returned preview rows"
     )
 
 
 class ErrorResponse(BaseModel):
     """Standard error response shape."""
     detail: str = Field(..., examples=["Missing required columns in orders.csv: ['order_id', 'price']"])
-

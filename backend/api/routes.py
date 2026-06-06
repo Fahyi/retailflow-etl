@@ -35,6 +35,7 @@ from models.schemas import (
     PreviewProductsRequest,
     PreviewCustomersRequest,
     PreviewResponse,
+    PreviewValidationIssue,
     ErrorResponse,
 )
 from database.db import (
@@ -267,6 +268,7 @@ def _preview_csv(
     required_columns: List[str],
     path_label: str,
     max_rows: int = 50,
+    validate_order_fields: bool = False,
 ) -> PreviewResponse:
     """
     Read a CSV file and return a preview with validation metadata.
@@ -300,14 +302,12 @@ def _preview_csv(
     actual_columns = set(df.columns)
     missing = [col for col in required_columns if col not in actual_columns]
 
-    present_required = [col for col in required_columns if col in actual_columns]
-    invalid_rows_count = 0
-    if present_required:
-        df_check = df[present_required].copy()
-        for col in present_required:
-            df_check[col] = df_check[col].replace(r"^\s*$", pd.NA, regex=True)
-        invalid_mask = df_check.isna().any(axis=1)
-        invalid_rows_count = int(invalid_mask.sum())
+    invalid_rows_count, invalid_preview_rows = _collect_preview_validation_issues(
+        df=df,
+        required_columns=required_columns,
+        max_rows=max_rows,
+        validate_order_fields=validate_order_fields,
+    )
 
     preview_df = df.head(max_rows)
     rows = preview_df.where(preview_df.notna(), None).to_dict(orient="records")
@@ -319,7 +319,100 @@ def _preview_csv(
         columns=columns,
         missing_required_columns=missing,
         invalid_rows_count=invalid_rows_count,
+        invalid_preview_rows=invalid_preview_rows,
     )
+
+
+def _is_blank_value(value) -> bool:
+    return pd.isna(value) or str(value).strip() == ""
+
+
+def _collect_preview_validation_issues(
+    df: pd.DataFrame,
+    required_columns: List[str],
+    max_rows: int,
+    validate_order_fields: bool,
+) -> tuple[int, List[PreviewValidationIssue]]:
+    """
+    Return row-level validation issues for preview metadata.
+
+    The count covers the whole CSV; detailed issues are limited to rows
+    returned by the preview payload so the response remains compact.
+    """
+    issue_by_index: Dict[int, Dict[str, List[str]]] = {}
+
+    def add_issue(row_index: int, column: str, reason: str) -> None:
+        row_issues = issue_by_index.setdefault(row_index, {"columns": [], "reasons": []})
+        if column not in row_issues["columns"]:
+            row_issues["columns"].append(column)
+        if reason not in row_issues["reasons"]:
+            row_issues["reasons"].append(reason)
+
+    present_required = [col for col in required_columns if col in df.columns]
+    for column in present_required:
+        blank_mask = df[column].apply(_is_blank_value)
+        for row_index in df.index[blank_mask]:
+            add_issue(int(row_index), column, f"{column} is required")
+
+    if validate_order_fields:
+        _add_order_field_issues(df, add_issue)
+
+    invalid_preview_rows = [
+        PreviewValidationIssue(
+            row_index=row_index,
+            row_number=row_index + 1,
+            columns=issues["columns"],
+            reasons=issues["reasons"],
+        )
+        for row_index, issues in sorted(issue_by_index.items())
+        if row_index < max_rows
+    ]
+
+    return len(issue_by_index), invalid_preview_rows
+
+
+def _add_order_field_issues(df: pd.DataFrame, add_issue) -> None:
+    if "quantity" in df.columns:
+        quantity = pd.to_numeric(df["quantity"], errors="coerce")
+        for row_index, value in df["quantity"].items():
+            if _is_blank_value(value):
+                continue
+            numeric_value = quantity.loc[row_index]
+            if (
+                pd.isna(numeric_value)
+                or numeric_value <= 0
+                or numeric_value % 1 != 0
+            ):
+                add_issue(
+                    int(row_index),
+                    "quantity",
+                    "quantity must be a positive whole number",
+                )
+
+    if "price" in df.columns:
+        price = pd.to_numeric(df["price"], errors="coerce")
+        for row_index, value in df["price"].items():
+            if _is_blank_value(value):
+                continue
+            numeric_value = price.loc[row_index]
+            if pd.isna(numeric_value) or numeric_value < 0:
+                add_issue(
+                    int(row_index),
+                    "price",
+                    "price must be a valid non-negative number",
+                )
+
+    if "order_date" in df.columns:
+        parsed_dates = pd.to_datetime(df["order_date"], errors="coerce", format="mixed")
+        for row_index, value in df["order_date"].items():
+            if _is_blank_value(value):
+                continue
+            if pd.isna(parsed_dates.loc[row_index]):
+                add_issue(
+                    int(row_index),
+                    "order_date",
+                    "order_date is not a valid date",
+                )
 
 
 @router.post(
@@ -336,6 +429,7 @@ def preview_orders(request: PreviewOrdersRequest):
         file_path=request.orders_path,
         required_columns=ORDERS_REQUIRED_COLUMNS,
         path_label="orders_path",
+        validate_order_fields=True,
     )
 
 

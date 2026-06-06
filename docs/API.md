@@ -237,6 +237,7 @@ Returns customer aggregations sorted by order count descending.
 ## Preview Endpoints
 
 Preview endpoints read directly from the original CSV files (not from SQLite) and return the first 50 rows with validation metadata.
+For orders, validation also flags malformed quantity, price, and date values so the UI can highlight the exact preview rows that need attention.
 
 ### `POST /preview/orders`
 
@@ -267,7 +268,15 @@ Preview endpoints read directly from the original CSV files (not from SQLite) an
   "preview_rows": 50,
   "columns": ["order_id", "customer_id", "product_id", "quantity", "price", "order_date", "status"],
   "missing_required_columns": [],
-  "invalid_rows_count": 12
+  "invalid_rows_count": 12,
+  "invalid_preview_rows": [
+    {
+      "row_index": 31,
+      "row_number": 32,
+      "columns": ["order_date"],
+      "reasons": ["order_date is not a valid date"]
+    }
+  ]
 }
 ```
 
@@ -306,7 +315,8 @@ Preview endpoints read directly from the original CSV files (not from SQLite) an
   "preview_rows": 20,
   "columns": ["product_id", "product_name", "category"],
   "missing_required_columns": [],
-  "invalid_rows_count": 0
+  "invalid_rows_count": 0,
+  "invalid_preview_rows": []
 }
 ```
 
@@ -337,7 +347,8 @@ Preview endpoints read directly from the original CSV files (not from SQLite) an
   "preview_rows": 50,
   "columns": ["customer_id", "customer_name", "email"],
   "missing_required_columns": [],
-  "invalid_rows_count": 0
+  "invalid_rows_count": 0,
+  "invalid_preview_rows": []
 }
 ```
 
