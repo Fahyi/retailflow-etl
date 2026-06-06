@@ -100,6 +100,15 @@ struct PreviewResponse: Codable {
     let columns: [String]
     let missing_required_columns: [String]
     let invalid_rows_count: Int
+    let invalid_preview_rows: [PreviewValidationIssue]
+}
+
+struct PreviewValidationIssue: Codable, Identifiable {
+    var id: Int { row_index }
+    let row_index: Int
+    let row_number: Int
+    let columns: [String]
+    let reasons: [String]
 }
 
 /// A type-erased Codable wrapper for handling mixed JSON values

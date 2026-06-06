@@ -18,6 +18,8 @@ struct ImportDataView: View {
       // File selection cards
       ScrollView {
         VStack(spacing: 16) {
+          sampleDatasetPanel
+
 	          fileCard(
 	            title: "Orders CSV",
 	            icon: "cart.fill",
@@ -185,6 +187,73 @@ struct ImportDataView: View {
     .overlay(
       RoundedRectangle(cornerRadius: 10)
         .stroke(isSelected ? Color.green.opacity(0.3) : Color.clear, lineWidth: 1)
+    )
+  }
+
+  private var sampleDatasetPanel: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .top, spacing: 10) {
+        Image(systemName: session.usingSampleData ? "checkmark.shield.fill" : "sparkles")
+          .font(.title3)
+          .foregroundColor(session.usingSampleData ? .green : .blue)
+          .frame(width: 24)
+
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Portfolio Demo Dataset")
+            .font(.headline)
+
+          Text("539 raw orders with duplicates, cancelled orders, invalid dates, and lookup joins.")
+            .font(.subheadline)
+            .foregroundColor(.secondary)
+        }
+
+        Spacer()
+
+        if session.usingSampleData {
+          Label("Selected", systemImage: "checkmark.circle.fill")
+            .font(.caption)
+            .foregroundColor(.green)
+        }
+      }
+
+      HStack(spacing: 10) {
+        demoStat("Raw orders", "539")
+        demoStat("Clean orders", "460")
+        demoStat("Excluded", "79")
+        demoStat("Revenue", "$61,409.59")
+      }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(
+      RoundedRectangle(cornerRadius: 10)
+        .fill(Color.platformControlBackground)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 10)
+        .stroke((session.usingSampleData ? Color.green : Color.blue).opacity(0.2), lineWidth: 1)
+    )
+  }
+
+  private func demoStat(_ label: String, _ value: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(value)
+        .font(.headline)
+        .fontWeight(.semibold)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+
+      Text(label)
+        .font(.caption)
+        .foregroundColor(.secondary)
+        .lineLimit(1)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(
+      RoundedRectangle(cornerRadius: 8)
+        .fill(Color.platformWindowBackground.opacity(0.6))
     )
   }
 

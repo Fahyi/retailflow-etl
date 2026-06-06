@@ -79,6 +79,14 @@ class TestPreviewOrders:
         assert len(data["rows"]) == 5
         assert "order_id" in data["columns"]
         assert data["invalid_rows_count"] == 1  # one row with empty quantity
+        assert data["invalid_preview_rows"] == [
+            {
+                "row_index": 3,
+                "row_number": 4,
+                "columns": ["quantity"],
+                "reasons": ["quantity is required"],
+            }
+        ]
 
     def test_missing_file_returns_400(self):
         response = client.post("/preview/orders", json={"orders_path": "/nonexistent.csv"})
@@ -120,6 +128,34 @@ class TestPreviewOrders:
             response = client.post("/preview/orders", json={"orders_path": path})
             data = response.json()
             assert data["invalid_rows_count"] == 1
+            assert data["invalid_preview_rows"][0]["columns"] == ["order_id"]
+
+    def test_malformed_order_fields_return_row_level_issues(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orders_df = pd.DataFrame({
+                "order_id": ["O001", "O002", "O003"],
+                "customer_id": ["C001", "C002", "C003"],
+                "product_id": ["P001", "P002", "P003"],
+                "quantity": ["2.5", "abc", "1"],
+                "price": [29.99, -1, 12.50],
+                "order_date": ["2024-01-01", "not-a-date", "2024-01-03"],
+                "status": ["completed", "completed", "completed"],
+            })
+            path = os.path.join(tmpdir, "orders.csv")
+            orders_df.to_csv(path, index=False)
+
+            response = client.post("/preview/orders", json={"orders_path": path})
+            data = response.json()
+
+            assert data["invalid_rows_count"] == 2
+            assert data["invalid_preview_rows"][0]["row_number"] == 1
+            assert data["invalid_preview_rows"][0]["columns"] == ["quantity"]
+            assert data["invalid_preview_rows"][1]["row_number"] == 2
+            assert set(data["invalid_preview_rows"][1]["columns"]) == {
+                "quantity",
+                "price",
+                "order_date",
+            }
 
     def test_max_50_rows(self):
         """Preview should return at most 50 rows even for large files."""

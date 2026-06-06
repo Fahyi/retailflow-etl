@@ -98,6 +98,7 @@ extension BusinessContext {
     /// business context for injection into an AI prompt.
     func toFormattedString() -> String {
         let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.numberStyle = .currency
         formatter.currencyCode = "USD"
         formatter.maximumFractionDigits = 2

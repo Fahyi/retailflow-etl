@@ -38,6 +38,7 @@ class DashboardViewModel: ObservableObject {
 
     func formatCurrency(_ value: Double) -> String {
         let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
         f.numberStyle = .currency
         f.currencyCode = "USD"
         f.maximumFractionDigits = 2
@@ -52,9 +53,25 @@ class DashboardViewModel: ObservableObject {
 
     func formatNumber(_ value: Int) -> String {
         let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
         f.numberStyle = .decimal
         f.groupingSeparator = ","
         return f.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    func formattedRunTimestamp(_ timestamp: String) -> String {
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+
+        let fallbackFormatter = ISO8601DateFormatter()
+        let date = isoFormatter.date(from: timestamp) ?? fallbackFormatter.date(from: timestamp)
+        guard let date else { return timestamp }
+
+        let displayFormatter = DateFormatter()
+        displayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        displayFormatter.dateStyle = .medium
+        displayFormatter.timeStyle = .short
+        return displayFormatter.string(from: date)
     }
 
 

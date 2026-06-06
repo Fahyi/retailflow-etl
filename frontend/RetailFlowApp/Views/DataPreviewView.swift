@@ -55,6 +55,7 @@ struct DataPreviewView: View {
                 viewModel.fetchCurrentPreview(session: session)
             } catch {
                 Logger().error("Failed to select file: \(error.localizedDescription)")
+                viewModel.errorMessage = "Failed to import CSV: \(error.localizedDescription)"
             }
         }
         .onChange(of: viewModel.selectedTab) { _ in
@@ -130,6 +131,12 @@ struct DataPreviewView: View {
 
             Divider()
 
+            if !preview.invalid_preview_rows.isEmpty {
+                invalidRowsCallout(preview: preview)
+
+                Divider()
+            }
+
             // Data table
             if preview.rows.isEmpty {
                 Spacer()
@@ -188,6 +195,30 @@ struct DataPreviewView: View {
         .background(Color.platformControlBackground)
     }
 
+    private func invalidRowsCallout(preview: PreviewResponse) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.orange)
+                .font(.caption)
+                .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(preview.invalid_preview_rows.count) flagged row\(preview.invalid_preview_rows.count == 1 ? "" : "s") visible in this preview")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+
+                Text("Highlighted cells show the exact fields that need attention before ETL cleaning.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.08))
+    }
+
     private func summaryItem(icon: String, label: String, value: String, color: Color) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
@@ -234,28 +265,58 @@ struct DataPreviewView: View {
 
                 // Data rows
                 ForEach(Array(preview.rows.enumerated()), id: \.offset) { index, row in
+                    let issue = viewModel.validationIssue(for: index, in: preview)
+
                     HStack(spacing: 0) {
                         // Row number
-                        Text("\(index + 1)")
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundColor(.secondary)
-                            .frame(width: 40, alignment: .center)
-                            .padding(.vertical, 4)
+                        HStack(spacing: 3) {
+                            if issue != nil {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(.orange)
+                            }
+
+                            Text("\(index + 1)")
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundColor(issue == nil ? .secondary : .orange)
+                        }
+                        .frame(width: 40, alignment: .center)
+                        .padding(.vertical, 4)
+                        .help(issue.map { viewModel.validationSummary(for: $0) } ?? "Row \(index + 1)")
 
                         ForEach(preview.columns, id: \.self) { column in
                             let value = row[column]?.description ?? "—"
+                            let isInvalidCell = viewModel.isInvalidCell(
+                                rowIndex: index,
+                                column: column,
+                                preview: preview
+                            )
+
                             Text(value)
                                 .font(.system(.caption2, design: .monospaced))
                                 .frame(width: columnWidth(for: column), alignment: .leading)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .lineLimit(1)
+                                .background(cellBackground(isInvalid: isInvalidCell))
+                                .help(isInvalidCell ? (issue.map { viewModel.validationSummary(for: $0) } ?? value) : value)
                         }
                     }
-                    .background(index % 2 == 0 ? Color.clear : Color.platformControlBackground.opacity(0.5))
+                    .background(rowBackground(index: index, hasIssue: issue != nil))
                 }
             }
         }
+    }
+
+    private func rowBackground(index: Int, hasIssue: Bool) -> Color {
+        if hasIssue {
+            return Color.orange.opacity(0.07)
+        }
+        return index % 2 == 0 ? Color.clear : Color.platformControlBackground.opacity(0.5)
+    }
+
+    private func cellBackground(isInvalid: Bool) -> Color {
+        isInvalid ? Color.orange.opacity(0.18) : Color.clear
     }
 
     /// Determine column width based on column name.
