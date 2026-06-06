@@ -75,6 +75,7 @@ def main() -> int:
 
     print(f"   → Duplicates removed:         {transform_stats.get('duplicates_removed', 0)}")
     print(f"   → Invalid nulls dropped:      {transform_stats.get('invalid_nulls_dropped', 0)}")
+    print(f"   → Invalid numerics dropped:   {transform_stats.get('invalid_numeric_dropped', 0)}")
     print(f"   → Cancelled orders filtered:  {transform_stats.get('cancelled_filtered', 0)}")
     print(f"   → Unparseable dates dropped:  {transform_stats.get('unparseable_dates_dropped', 0)}")
     print(f"   → Unmatched products dropped:  {transform_stats.get('unmatched_products_dropped', 0)}")

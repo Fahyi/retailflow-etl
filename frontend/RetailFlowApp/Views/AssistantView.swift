@@ -6,7 +6,9 @@ import SwiftUI
 /// guided question panel. Users select from predefined topics to
 /// generate data-grounded insights.
 struct AssistantView: View {
+    @EnvironmentObject private var session: AppSession
     @StateObject private var viewModel = AssistantViewModel()
+    @State private var copiedInsightID: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,6 +33,9 @@ struct AssistantView: View {
         .background(Color.platformWindowBackground)
         .onAppear {
             viewModel.onAppear()
+        }
+        .onChange(of: session.lastETLCompletedAt) { _ in
+            viewModel.refresh()
         }
     }
 
@@ -82,6 +87,7 @@ struct AssistantView: View {
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
+            .keyboardShortcut("r", modifiers: .command)
             .help("Refresh dashboard data")
         }
         .padding(.horizontal, 20)
@@ -272,13 +278,19 @@ struct AssistantView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(insight.text, forType: .string)
                     #endif
+                    copiedInsightID = insight.id
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                        if copiedInsightID == insight.id {
+                            copiedInsightID = nil
+                        }
+                    }
                 }) {
-                    Image(systemName: "doc.on.doc")
+                    Image(systemName: copiedInsightID == insight.id ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(copiedInsightID == insight.id ? .green : .secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Copy to clipboard")
+                .help(copiedInsightID == insight.id ? "Copied" : "Copy to clipboard")
             }
 
             // Loading overlay for regeneration

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import os
 
 struct ImportDataView: View {
+  @EnvironmentObject private var session: AppSession
   @StateObject private var viewModel = ImportViewModel()
   @State private var showingFileImporter = false
   @State private var selectedFileType: CSVFileType?
@@ -17,29 +18,32 @@ struct ImportDataView: View {
       // File selection cards
       ScrollView {
         VStack(spacing: 16) {
-          fileCard(
-            title: "Orders CSV",
-            icon: "cart.fill",
-            filename: viewModel.ordersFilename,
-            isSelected: viewModel.ordersPath != nil,
-            fileType: .orders
-          )
+	          fileCard(
+	            title: "Orders CSV",
+	            icon: "cart.fill",
+	            filename: session.filename(for: .orders),
+	            storedPath: session.ordersPath,
+	            isSelected: session.ordersPath != nil,
+	            fileType: .orders
+	          )
 
-          fileCard(
-            title: "Products CSV",
-            icon: "shippingbox.fill",
-            filename: viewModel.productsFilename,
-            isSelected: viewModel.productsPath != nil,
-            fileType: .products
-          )
+	          fileCard(
+	            title: "Products CSV",
+	            icon: "shippingbox.fill",
+	            filename: session.filename(for: .products),
+	            storedPath: session.productsPath,
+	            isSelected: session.productsPath != nil,
+	            fileType: .products
+	          )
 
-          fileCard(
-            title: "Customers CSV",
-            icon: "person.2.fill",
-            filename: viewModel.customersFilename,
-            isSelected: viewModel.customersPath != nil,
-            fileType: .customers
-          )
+	          fileCard(
+	            title: "Customers CSV",
+	            icon: "person.2.fill",
+	            filename: session.filename(for: .customers),
+	            storedPath: session.customersPath,
+	            isSelected: session.customersPath != nil,
+	            fileType: .customers
+	          )
         }
         .padding(24)
       }
@@ -69,7 +73,7 @@ struct ImportDataView: View {
     ) { result in
       do {
         guard let url = try result.get().first, let type = selectedFileType else { return }
-        viewModel.setFile(url, for: type)
+	        viewModel.setFile(url, for: type, session: session)
       } catch {
         Logger().error("Failed to select file: \(error.localizedDescription)")
       }
@@ -77,24 +81,53 @@ struct ImportDataView: View {
   }
 
   private var headerSection: some View {
-    VStack(spacing: 4) {
-      Text("Import Data")
-        .font(.title2)
-        .fontWeight(.bold)
-      Text("Select your CSV files to run the ETL pipeline")
-        .font(.subheadline)
-        .foregroundColor(.secondary)
+    HStack(spacing: 16) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Import Data")
+          .font(.title2)
+          .fontWeight(.bold)
+
+        if session.usingSampleData {
+          Label("Portfolio sample data selected", systemImage: "sparkles")
+            .font(.caption)
+            .foregroundColor(.secondary)
+        } else {
+          Text("Select CSV files or load the sample dataset for a quick demo")
+            .font(.subheadline)
+            .foregroundColor(.secondary)
+        }
+      }
+
+      Spacer()
+
+      Button {
+        viewModel.loadSampleData(session: session)
+      } label: {
+        HStack(spacing: 6) {
+          if viewModel.isLoadingSample {
+            ProgressView()
+              .controlSize(.small)
+          } else {
+            Image(systemName: "sparkles")
+          }
+          Text("Use Sample Data")
+        }
+      }
+      .buttonStyle(.bordered)
+      .disabled(viewModel.isRunning || viewModel.isLoadingSample)
+      .help("Select the bundled portfolio demo CSV files")
     }
-    .padding(.vertical, 16)
+    .padding(16)
     .frame(maxWidth: .infinity)
   }
 
   private func fileCard(
     title: String,
-    icon: String,
-    filename: String?,
-    isSelected: Bool,
-    fileType: CSVFileType
+	    icon: String,
+	    filename: String?,
+	    storedPath: String?,
+	    isSelected: Bool,
+	    fileType: CSVFileType
   ) -> some View {
     HStack(spacing: 16) {
       // Icon
@@ -112,10 +145,11 @@ struct ImportDataView: View {
             Image(systemName: "checkmark.circle.fill")
               .foregroundColor(.green)
               .font(.caption)
-            Text(name)
-              .font(.subheadline)
-              .foregroundColor(.secondary)
-          }
+	            Text(name)
+	              .font(.subheadline)
+	              .foregroundColor(.secondary)
+	          }
+	          .help(storedPath ?? name)
         } else {
           Text("No file selected")
             .font(.subheadline)
@@ -130,8 +164,19 @@ struct ImportDataView: View {
         selectedFileType = fileType
         showingFileImporter = true
       }
-      .buttonStyle(.bordered)
-    }
+	      .buttonStyle(.bordered)
+
+	      if isSelected {
+	        Button {
+	          session.clearFile(fileType)
+	        } label: {
+	          Image(systemName: "xmark.circle.fill")
+	            .foregroundColor(.secondary)
+	        }
+	        .buttonStyle(.plain)
+	        .help("Remove \(title)")
+	      }
+	    }
     .padding(16)
     .background(
       RoundedRectangle(cornerRadius: 10)
@@ -145,11 +190,17 @@ struct ImportDataView: View {
 
   private var actionBar: some View {
     HStack {
-      Button("Clear All") {
-        viewModel.clearAll()
-      }
-      .buttonStyle(.bordered)
-      .disabled(viewModel.isRunning)
+	      Button("Clear All") {
+	        viewModel.clearAll(session: session)
+	      }
+	      .buttonStyle(.bordered)
+	      .disabled(viewModel.isRunning || viewModel.isLoadingSample || !session.hasAnyFileSelected)
+
+	      if let lastRun = session.formattedLastRun() {
+	        Label("Last ETL: \(lastRun)", systemImage: "checkmark.circle")
+	          .font(.caption)
+	          .foregroundColor(.secondary)
+	      }
 
       Spacer()
 
@@ -162,14 +213,14 @@ struct ImportDataView: View {
           .font(.subheadline)
       }
 
-      Button {
-        viewModel.runETL()
-      } label: {
+	      Button {
+	        viewModel.runETL(session: session)
+	      } label: {
         Label("Run ETL", systemImage: "play.fill")
           .padding(.horizontal, 8)
-      }
-      .buttonStyle(.borderedProminent)
-      .disabled(!viewModel.allFilesSelected || viewModel.isRunning)
+	      }
+	      .buttonStyle(.borderedProminent)
+	      .disabled(!session.allFilesSelected || viewModel.isRunning || viewModel.isLoadingSample)
     }
     .padding(16)
   }

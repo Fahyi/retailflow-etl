@@ -65,6 +65,15 @@ class TestExtractCsv:
         with pytest.raises(FileNotFoundError):
             extract_csv("/nonexistent/path.csv", ["col_a"], "test.csv")
 
+    def test_non_csv_file_raises_value_error(self, tmp_csv_dir):
+        """Only .csv files are accepted as ETL inputs."""
+        path = os.path.join(tmp_csv_dir, "orders.txt")
+        with open(path, "w") as f:
+            f.write("order_id\nO001\n")
+
+        with pytest.raises(ValueError, match="must be a .csv file"):
+            extract_csv(path, ["order_id"], "orders.csv")
+
     def test_column_names_are_normalized(self, tmp_csv_dir):
         """Column names with whitespace/uppercase are normalized."""
         df = pd.DataFrame({

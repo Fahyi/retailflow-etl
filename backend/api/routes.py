@@ -1,8 +1,9 @@
 """
 API routes — all FastAPI endpoint definitions for RetailFlow ETL.
 
-Routes are organized into four groups:
+Routes are organized into five groups:
 - Health check
+- Sample data discovery
 - ETL operations (run pipeline, get log)
 - Dashboard data (summary, sales by month/product/category, top customers)
 - Data preview (raw CSV preview with validation metadata)
@@ -23,6 +24,7 @@ from models.schemas import (
     HealthResponse,
     ETLRunRequest,
     ETLRunResponse,
+    SampleDataPathsResponse,
     ETLLogResponse,
     DashboardSummaryResponse,
     SalesByMonthItem,
@@ -45,6 +47,7 @@ from database.db import (
 )
 from etl.extract import (
     extract_all,
+    validate_csv_file,
     ORDERS_REQUIRED_COLUMNS,
     PRODUCTS_REQUIRED_COLUMNS,
     CUSTOMERS_REQUIRED_COLUMNS,
@@ -54,6 +57,7 @@ from etl.load import load_all, init_db
 
 
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "retailflow.db")
+SAMPLE_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "sample_data")
 
 router = APIRouter()
 
@@ -117,6 +121,8 @@ def run_etl(request: ETLRunRequest):
             dataframes["products"],
             dataframes["customers"],
         )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f"Transformation validation error: {e}")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Transformation error: {e}")
 
@@ -144,6 +150,31 @@ def run_etl(request: ETLRunRequest):
         status="success",
         message=f"ETL pipeline completed successfully. {log_entry['final_loaded']} rows loaded.",
     )
+
+
+@router.get(
+    "/sample-data/paths",
+    response_model=SampleDataPathsResponse,
+    responses={
+        500: {"model": ErrorResponse, "description": "Sample CSV files are missing"},
+    },
+    summary="Get bundled sample CSV paths",
+    description="Return absolute paths to the canonical portfolio demo CSV files.",
+)
+def get_sample_data_paths():
+    sample_paths = {
+        "orders_path": os.path.join(SAMPLE_DATA_DIR, "orders.csv"),
+        "products_path": os.path.join(SAMPLE_DATA_DIR, "products.csv"),
+        "customers_path": os.path.join(SAMPLE_DATA_DIR, "customers.csv"),
+    }
+    missing = [path for path in sample_paths.values() if not os.path.isfile(path)]
+    if missing:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Sample CSV files missing: {', '.join(missing)}",
+        )
+
+    return SampleDataPathsResponse(**sample_paths)
 
 
 @router.get(
@@ -244,14 +275,18 @@ def _preview_csv(
     for missing required columns, counts rows with null/empty values in
     required columns, and returns the first `max_rows` rows.
     """
-    if not os.path.isfile(file_path):
+    try:
+        csv_path = validate_csv_file(file_path, path_label)
+    except FileNotFoundError:
         raise HTTPException(
             status_code=400,
             detail=f"File not found for {path_label}: {file_path}",
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        df = pd.read_csv(file_path)
+        df = pd.read_csv(csv_path)
     except Exception as e:
         raise HTTPException(
             status_code=400,
@@ -270,7 +305,7 @@ def _preview_csv(
     if present_required:
         df_check = df[present_required].copy()
         for col in present_required:
-            df_check[col] = df_check[col].replace("", pd.NA)
+            df_check[col] = df_check[col].replace(r"^\s*$", pd.NA, regex=True)
         invalid_mask = df_check.isna().any(axis=1)
         invalid_rows_count = int(invalid_mask.sum())
 

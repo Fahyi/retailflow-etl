@@ -93,6 +93,17 @@ class TestHealthCheck:
         assert "running" in data["message"].lower()
 
 
+class TestSampleDataPaths:
+    def test_returns_existing_sample_csv_paths(self):
+        response = client.get("/sample-data/paths")
+        assert response.status_code == 200
+
+        data = response.json()
+        for key in ["orders_path", "products_path", "customers_path"]:
+            assert data[key].endswith(".csv")
+            assert os.path.isfile(data[key])
+
+
 
 class TestETLRun:
     def test_successful_etl_run(self, sample_csv_dir):
@@ -128,6 +139,36 @@ class TestETLRun:
         })
         assert response.status_code == 422
         assert "Missing required columns" in response.json()["detail"]
+
+    def test_non_csv_etl_input_returns_422(self, sample_csv_dir):
+        bad_path = os.path.join(sample_csv_dir, "orders.txt")
+        with open(bad_path, "w") as f:
+            f.write("order_id\nO001\n")
+
+        response = client.post("/etl/run", json={
+            "orders_path": bad_path,
+            "products_path": os.path.join(sample_csv_dir, "products.csv"),
+            "customers_path": os.path.join(sample_csv_dir, "customers.csv"),
+        })
+        assert response.status_code == 422
+        assert "must be a .csv file" in response.json()["detail"]
+
+    def test_duplicate_dimension_keys_return_422(self, sample_csv_dir):
+        bad_products = pd.DataFrame({
+            "product_id": ["P001", "P001"],
+            "product_name": ["Wireless Mouse", "Conflicting Mouse"],
+            "category": ["Electronics", "Accessories"],
+        })
+        bad_path = os.path.join(sample_csv_dir, "bad_products.csv")
+        bad_products.to_csv(bad_path, index=False)
+
+        response = client.post("/etl/run", json={
+            "orders_path": os.path.join(sample_csv_dir, "orders.csv"),
+            "products_path": bad_path,
+            "customers_path": os.path.join(sample_csv_dir, "customers.csv"),
+        })
+        assert response.status_code == 422
+        assert "Duplicate product_id" in response.json()["detail"]
 
     def test_missing_request_body_returns_422(self):
         """Pydantic validation: omitting required fields returns 422."""

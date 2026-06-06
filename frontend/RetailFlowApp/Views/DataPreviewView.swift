@@ -9,6 +9,7 @@ import os
 /// table, along with a validation summary (total rows, missing columns,
 /// invalid rows count).
 struct DataPreviewView: View {
+    @EnvironmentObject private var session: AppSession
     @StateObject private var viewModel = DataPreviewViewModel()
     @State private var showingFileImporter = false
 
@@ -24,7 +25,7 @@ struct DataPreviewView: View {
                 Spacer()
                 ProgressView("Loading preview...")
                 Spacer()
-            } else if !viewModel.hasCurrentPath {
+            } else if !viewModel.hasCurrentPath(session: session) {
                 Spacer()
                 noFileSelectedView
                 Spacer()
@@ -50,25 +51,25 @@ struct DataPreviewView: View {
         ) { result in
             do {
                 guard let url = try result.get().first else { return }
-                
-                let _ = url.startAccessingSecurityScopedResource()
-                let path = url.path
-                url.stopAccessingSecurityScopedResource()
-
-                switch viewModel.selectedTab {
-                case .orders:
-                    viewModel.ordersPath = path
-                case .products:
-                    viewModel.productsPath = path
-                case .customers:
-                    viewModel.customersPath = path
-                }
-
-                // Auto-fetch after selecting
-                viewModel.fetchCurrentPreview()
+                try viewModel.importCSV(url, session: session)
+                viewModel.fetchCurrentPreview(session: session)
             } catch {
                 Logger().error("Failed to select file: \(error.localizedDescription)")
             }
+        }
+        .onChange(of: viewModel.selectedTab) { _ in
+            if viewModel.currentPreview == nil && viewModel.hasCurrentPath(session: session) {
+                viewModel.fetchCurrentPreview(session: session)
+            }
+        }
+        .onChange(of: session.ordersPath) { _ in
+            viewModel.clearPreview(for: .orders)
+        }
+        .onChange(of: session.productsPath) { _ in
+            viewModel.clearPreview(for: .products)
+        }
+        .onChange(of: session.customersPath) { _ in
+            viewModel.clearPreview(for: .customers)
         }
     }
 
@@ -90,13 +91,14 @@ struct DataPreviewView: View {
                 }
                 .buttonStyle(.bordered)
 
-                if viewModel.hasCurrentPath {
+                if viewModel.hasCurrentPath(session: session) {
                     Button {
-                        viewModel.fetchCurrentPreview()
+                        viewModel.fetchCurrentPreview(session: session)
                     } label: {
                         Label("Refresh", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.bordered)
+                    .keyboardShortcut("r", modifiers: .command)
                     .disabled(viewModel.isLoading)
                 }
             }
@@ -109,6 +111,13 @@ struct DataPreviewView: View {
                 }
             }
             .pickerStyle(.segmented)
+
+            if let filename = viewModel.filename(for: viewModel.selectedTab, session: session) {
+                Label(filename, systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .help(viewModel.path(for: viewModel.selectedTab, session: session) ?? filename)
+            }
         }
         .padding(16)
     }
@@ -283,6 +292,7 @@ struct DataPreviewView: View {
             Text("Select a CSV file to preview its contents.")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
 
             Button {
                 showingFileImporter = true
@@ -290,6 +300,7 @@ struct DataPreviewView: View {
                 Label("Select \(viewModel.selectedTab.rawValue) CSV", systemImage: "doc.badge.plus")
             }
             .buttonStyle(.borderedProminent)
+            .keyboardShortcut("r", modifiers: .command)
         }
     }
 
@@ -308,7 +319,7 @@ struct DataPreviewView: View {
                 .foregroundColor(.secondary)
 
             Button {
-                viewModel.fetchCurrentPreview()
+                viewModel.fetchCurrentPreview(session: session)
             } label: {
                 Label("Load Preview", systemImage: "arrow.clockwise")
             }
@@ -330,7 +341,7 @@ struct DataPreviewView: View {
                 .multilineTextAlignment(.center)
 
             Button("Retry") {
-                viewModel.fetchCurrentPreview()
+                viewModel.fetchCurrentPreview(session: session)
             }
             .buttonStyle(.bordered)
         }

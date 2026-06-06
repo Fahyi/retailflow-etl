@@ -2,7 +2,7 @@
 
 > A native macOS e-commerce analytics dashboard powered by a Python ETL pipeline, FastAPI, SQLite, and SwiftUI.
 
-Import raw CSV sales data → automatically clean, transform, and load → explore business metrics through interactive charts and an AI-powered assistant — all running locally on your Mac.
+Import raw CSV sales data → automatically clean, transform, and load → explore business metrics through interactive charts and guided business insights — all running locally on your Mac.
 
 ---
 
@@ -16,6 +16,24 @@ Small e-commerce sellers receive periodic sales exports in CSV format from platf
 - Repeating this process every week or month
 
 **RetailFlow ETL automates the entire pipeline** — from raw CSV import to a polished analytics dashboard — in a single desktop application.
+
+---
+
+## Portfolio Demo Snapshot
+
+The bundled sample data produces a stable end-to-end demo:
+
+| Metric | Verified Sample Result |
+|--------|------------------------|
+| Raw orders extracted | 539 |
+| Clean orders loaded | 460 |
+| Total revenue | $61,409.59 |
+| Average order value | $133.50 |
+| Monthly periods | 8 |
+| Top product | Noise Cancelling Headphones ($14,476.48 revenue, 77 units) |
+| Data removed | 10 duplicates, 55 cancelled orders, 14 invalid rows |
+
+This is the core portfolio story: messy marketplace exports become clean, auditable sales analytics with a native macOS interface.
 
 ---
 
@@ -34,13 +52,13 @@ The two components communicate over `localhost` HTTP. The backend must be starte
 
 | Feature | Description |
 |---------|-------------|
-| **CSV Import** | Native macOS file picker for orders, products, and customers CSV files |
+| **CSV Import** | Native macOS file picker plus one-click sample data loading for portfolio demos |
 | **Automated ETL** | Removes duplicates, handles missing values, filters cancelled orders, standardizes dates, joins tables, calculates revenue |
 | **SQLite Storage** | Transactional writes with rollback safety and WAL mode for concurrent reads |
 | **Dashboard** | Metric cards (Total Revenue, Total Orders, AOV) and 4 interactive Swift Charts |
 | **Data Preview** | View first 50 rows of each CSV with validation metadata |
 | **ETL Log** | Full audit trail: extraction counts, transformation stats, load status |
-| **AI Assistant** | Guided insight panel with 7 analysis topics powered by Apple Foundation Models with rule-based fallback |
+| **AI Assistant** | Guided insight panel with 7 analysis topics, deterministic fallback, and optional Apple Foundation Models support |
 | **Business Insight** | Auto-generated plain-language summary of sales performance on the dashboard |
 | **Guardrails** | Blocks unsupported questions (profit margin, costs, inventory, off-topic) |
 | **Health Check** | Graceful "Backend not connected" screen if server is down |
@@ -58,7 +76,7 @@ The two components communicate over `localhost` HTTP. The backend must be starte
 | ETL | pandas | CSV reading, cleaning, joining, aggregating |
 | Database | SQLite (WAL mode) | Local structured data storage |
 | API Protocol | REST / JSON | Communication over localhost |
-| AI (on-device) | Apple Foundation Models | Optional on-device AI for richer insights |
+| AI (on-device) | Apple Foundation Models | Optional on-device AI for richer insights when available |
 | AI (fallback) | Rule-based templates | Deterministic insight generation |
 
 ---
@@ -116,6 +134,7 @@ The ETL pipeline processes three CSV files through a strict sequence:
 | | Validate | Check all required columns exist; abort with error if missing |
 | **Transform** | Deduplicate | Remove duplicate orders by `order_id` |
 | | Clean nulls | Drop rows with missing critical fields |
+| | Validate numerics | Drop rows with invalid quantity or price values |
 | | Filter cancelled | Exclude orders with `status = "cancelled"` |
 | | Standardize dates | Parse all date formats to `YYYY-MM-DD` |
 | | Join products | Add `product_name` and `category` from products table |
@@ -153,7 +172,7 @@ The RetailFlow Assistant is a guided insight panel that generates data-grounded 
 ### How It Works
 
 1. **Guardrail Check** — Each topic is first validated against data availability. Questions about unsupported data (profit, costs, inventory) or off-topic subjects are immediately blocked with an explanation.
-2. **Apple Foundation Models** — If available on the device (macOS 26+), on-device AI generates contextual, natural-language responses grounded in the full dashboard data context.
+2. **Optional Apple Foundation Models** — If available on the device (macOS 26+), on-device AI can generate contextual, natural-language responses grounded in the full dashboard data context.
 3. **Rule-Based Fallback** — When Foundation Models are unavailable, a deterministic template engine produces structured insights using the same data. Fallback responses are labeled as "Summary" (not "AI") to avoid misleading users.
 
 ### Guided Topics
@@ -188,7 +207,7 @@ When blocked, the assistant explains what data is available instead.
 
 ## Screenshots
 
-> Add your own screenshots to `docs/screenshots/` and they will render here.
+Screenshots are stored in `docs/screenshots/`. See [docs/SCREENSHOT_GUIDE.md](docs/SCREENSHOT_GUIDE.md) before refreshing them for a portfolio recording.
 
 | Screen | Preview |
 |--------|---------|
@@ -250,6 +269,9 @@ RetailFlowETL/
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── API.md
+│   ├── PORTFOLIO_CASE_STUDY.md
+│   ├── RELEASE_CHECKLIST.md
+│   ├── SCREENSHOT_GUIDE.md
 │   └── screenshots/
 ├── PRD.md                                # Full product requirements
 ├── DEMO.md                               # Demo walkthrough guide
@@ -265,10 +287,10 @@ The `backend/sample_data/` directory includes pre-built CSV files for testing:
 | File | Rows | Contents |
 |------|------|----------|
 | `orders.csv` | 539 | Includes duplicates, cancelled orders, missing values, and mixed date formats |
-| `products.csv` | 20 | 5 categories: Electronics, Fashion, Home, Beauty, Sports |
+| `products.csv` | 20 | 5 categories: Electronics, Fashion, Home & Kitchen, Books, Sports |
 | `customers.csv` | 50 | Complete customer records with names and emails |
 
-After ETL processing, approximately 460+ clean rows are loaded into the dashboard.
+After ETL processing, the bundled sample data loads 460 clean orders into the dashboard with $61,409.59 total revenue and $133.50 average order value.
 
 ### CSV Schema
 
@@ -293,8 +315,8 @@ The ETL pipeline expects these exact column names (case-insensitive):
 ### 1. Clone and Install
 
 ```bash
-git clone https://github.com/your-username/RetailFlowETL.git
-cd RetailFlowETL
+git clone https://github.com/Fahyi/retailflow-etl.git
+cd retailflow-etl
 
 # Install Python dependencies
 cd backend
@@ -327,7 +349,7 @@ Select the **RetailFlowApp_macOS** scheme in Xcode and press **⌘R** to build a
 
 1. **Start backend** → `cd backend && python3 -m uvicorn main:app --host 127.0.0.1 --port 8000`
 2. **Run SwiftUI app** → ⌘R in Xcode (scheme: `RetailFlowApp_macOS`)
-3. **Import tab** → Select the 3 sample CSVs from `backend/sample_data/`
+3. **Import tab** → Click "Use Sample Data" or select the 3 sample CSVs from `backend/sample_data/`
 4. **Run ETL** → Click "Run ETL" → see success alert
 5. **ETL Log tab** → Review extraction, transformation, and load stats
 6. **Data Preview tab** → Browse first 50 rows of each CSV with validation info
@@ -345,11 +367,24 @@ cd backend
 python3 -m pytest tests/ -v
 ```
 
+For a portfolio-ready local verification pass, run:
+
+```bash
+./scripts/verify.sh
+```
+
+This runs the backend test suite, executes the bundled sample ETL into a temporary SQLite database, checks the golden sample metrics (`460` clean orders and `$61,409.59` revenue), and builds the macOS app in Debug and Release when Xcode is available.
+
+The repository also includes GitHub Actions backend CI in `.github/workflows/backend-ci.yml`.
+
 ### Testing API with curl
 
 ```bash
 # Health check
 curl http://127.0.0.1:8000/health
+
+# Get canonical sample CSV paths
+curl http://127.0.0.1:8000/sample-data/paths
 
 # Run ETL (use absolute paths)
 curl -X POST http://127.0.0.1:8000/etl/run \
@@ -371,6 +406,7 @@ curl http://127.0.0.1:8000/dashboard/summary
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/health` | Backend health check |
+| GET | `/sample-data/paths` | Canonical sample CSV paths |
 | POST | `/etl/run` | Run full ETL pipeline |
 | GET | `/etl/log` | Latest ETL log entry |
 | GET | `/dashboard/summary` | Revenue, orders, AOV |
@@ -385,6 +421,12 @@ curl http://127.0.0.1:8000/dashboard/summary
 Full API documentation with request/response examples: [docs/API.md](docs/API.md)
 
 Architecture deep-dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+Portfolio case study: [docs/PORTFOLIO_CASE_STUDY.md](docs/PORTFOLIO_CASE_STUDY.md)
+
+Release/demo checklist: [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)
+
+Screenshot guide: [docs/SCREENSHOT_GUIDE.md](docs/SCREENSHOT_GUIDE.md)
 
 ---
 
@@ -404,9 +446,8 @@ Architecture deep-dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 ## Future Improvements
 
 - [ ] **iOS Companion App** — Lightweight dashboard for on-the-go access (requires multipart upload)
-- [ ] **Apple Foundation Models** — On-device AI for richer, contextual insights (macOS 26+)
+- [ ] **AI Availability Polish** — Surface clearer runtime availability details for Apple Foundation Models
 - [ ] **Auto-Start Backend** — Launch FastAPI from within the SwiftUI app
-
 - [ ] **Chart Animations** — Entry animations for Swift Charts
 - [ ] **PDF/Excel Export** — Export dashboard reports
 - [ ] **Custom Column Mapping** — Map arbitrary CSV column names to the expected schema
@@ -424,7 +465,7 @@ This project was built as a portfolio piece demonstrating:
 - **ETL engineering** — Real data pipeline with validation, cleaning, and transformation
 - **API design** — RESTful endpoints with Pydantic schemas and proper error handling
 - **Native app development** — SwiftUI with MVVM, Swift Charts, and async/await
-- **AI integration** — Local AI-assisted business insights using Apple Foundation Models with guardrailed prompts, data grounding, and deterministic fallback
+- **AI integration** — Local guided business insights with guardrailed prompts, data grounding, optional Apple Foundation Models support, and deterministic fallback
 - **Software engineering** — Modular codebase, automated tests, and comprehensive documentation
 
 See [PRD.md](PRD.md) for the full product requirements document.

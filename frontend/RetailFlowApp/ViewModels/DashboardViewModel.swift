@@ -14,6 +14,7 @@ class DashboardViewModel: ObservableObject {
     @Published var salesByCategory: [SalesByCategory] = []
     @Published var salesByProduct: [SalesByProduct] = []
     @Published var topCustomers: [TopCustomer] = []
+    @Published var latestLog: ETLLogResponse?
 
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -78,6 +79,7 @@ class DashboardViewModel: ObservableObject {
                 self.salesByCategory = c
                 self.salesByProduct = p
                 self.topCustomers   = cu
+                self.latestLog = try? await APIService.shared.getETLLog()
             } catch {
                 self.errorMessage = error.localizedDescription
             }

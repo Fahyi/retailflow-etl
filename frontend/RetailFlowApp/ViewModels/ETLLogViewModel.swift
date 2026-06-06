@@ -15,7 +15,7 @@ class ETLLogViewModel: ObservableObject {
     var hasLog: Bool { logEntry != nil }
 
     /// Fetch the latest ETL log from the backend.
-    func fetchLog() {
+    func fetchLog(session: AppSession? = nil) {
         isLoading = true
         errorMessage = nil
 
@@ -23,10 +23,12 @@ class ETLLogViewModel: ObservableObject {
             do {
                 let log = try await APIService.shared.getETLLog()
                 self.logEntry = log
+                session?.latestLog = log
             } catch let apiError as APIError {
                 // 404 means no log yet — not a real error, just empty state
                 if case .serverError(404, _) = apiError {
                     self.logEntry = nil
+                    session?.latestLog = nil
                     self.errorMessage = nil
                 } else {
                     self.errorMessage = apiError.localizedDescription

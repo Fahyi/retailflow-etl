@@ -22,6 +22,12 @@ struct ETLRunResponse: Codable {
     let message: String
 }
 
+struct SampleDataPathsResponse: Codable {
+    let orders_path: String
+    let products_path: String
+    let customers_path: String
+}
+
 struct ETLLogResponse: Codable, Identifiable {
     let id: Int
     let run_timestamp: String
