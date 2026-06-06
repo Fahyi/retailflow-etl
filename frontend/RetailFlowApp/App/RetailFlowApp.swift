@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct RetailFlowApp: App {
   @StateObject private var healthCheck = HealthCheckViewModel()
+  @StateObject private var appSession = AppSession()
 
   var body: some Scene {
     WindowGroup {
@@ -11,6 +12,7 @@ struct RetailFlowApp: App {
           LoadingView(message: "Connecting to backend...")
         } else if healthCheck.isConnected {
           ContentView()
+            .environmentObject(appSession)
         } else {
           BackendDisconnectedView(onRetry: {
             healthCheck.checkHealth()
@@ -25,6 +27,127 @@ struct RetailFlowApp: App {
     #if os(macOS)
       .windowStyle(.titleBar)
     #endif
+  }
+}
+
+/// Shared app state for the currently selected CSV files and latest ETL run.
+///
+/// Selected CSVs are copied into Application Support before their paths are
+/// sent to the local backend. This keeps the backend from depending on
+/// temporary security-scoped file picker URLs.
+@MainActor
+class AppSession: ObservableObject {
+  @Published var ordersPath: String?
+  @Published var productsPath: String?
+  @Published var customersPath: String?
+
+  @Published var ordersFilename: String?
+  @Published var productsFilename: String?
+  @Published var customersFilename: String?
+
+  @Published var usingSampleData = false
+  @Published var lastETLMessage: String?
+  @Published var lastETLCompletedAt: Date?
+  @Published var latestLog: ETLLogResponse?
+
+  var allFilesSelected: Bool {
+    ordersPath != nil && productsPath != nil && customersPath != nil
+  }
+
+  var hasAnyFileSelected: Bool {
+    ordersPath != nil || productsPath != nil || customersPath != nil
+  }
+
+  func path(for type: CSVFileType) -> String? {
+    switch type {
+    case .orders: return ordersPath
+    case .products: return productsPath
+    case .customers: return customersPath
+    }
+  }
+
+  func filename(for type: CSVFileType) -> String? {
+    switch type {
+    case .orders: return ordersFilename ?? ordersPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+    case .products: return productsFilename ?? productsPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+    case .customers: return customersFilename ?? customersPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+  }
+
+  func importCSV(_ url: URL, for type: CSVFileType) throws {
+    let didAccess = url.startAccessingSecurityScopedResource()
+    defer {
+      if didAccess {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+
+    let importsDirectory = try importDirectory()
+    let fileExtension = url.pathExtension.isEmpty ? "csv" : url.pathExtension
+    let destinationName = "\(type.rawValue.lowercased())-\(UUID().uuidString).\(fileExtension)"
+    let destinationURL = importsDirectory.appendingPathComponent(destinationName)
+
+    try FileManager.default.copyItem(at: url, to: destinationURL)
+    setStoredFile(path: destinationURL.path, displayName: url.lastPathComponent, for: type)
+    usingSampleData = false
+  }
+
+  func useSampleData(_ paths: SampleDataPathsResponse) {
+    setStoredFile(path: paths.orders_path, displayName: "orders.csv", for: .orders)
+    setStoredFile(path: paths.products_path, displayName: "products.csv", for: .products)
+    setStoredFile(path: paths.customers_path, displayName: "customers.csv", for: .customers)
+    usingSampleData = true
+  }
+
+  func clearFile(_ type: CSVFileType) {
+    setStoredFile(path: nil, displayName: nil, for: type)
+    usingSampleData = false
+  }
+
+  func clearAllFiles() {
+    for type in CSVFileType.allCases {
+      clearFile(type)
+    }
+    usingSampleData = false
+    lastETLMessage = nil
+    lastETLCompletedAt = nil
+    latestLog = nil
+  }
+
+  func markETLSucceeded(_ response: ETLRunResponse) {
+    lastETLMessage = response.message
+    lastETLCompletedAt = Date()
+  }
+
+  func formattedLastRun() -> String? {
+    guard let date = lastETLCompletedAt else { return nil }
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    return formatter.string(from: date)
+  }
+
+  private func setStoredFile(path: String?, displayName: String?, for type: CSVFileType) {
+    switch type {
+    case .orders:
+      ordersPath = path
+      ordersFilename = displayName
+    case .products:
+      productsPath = path
+      productsFilename = displayName
+    case .customers:
+      customersPath = path
+      customersFilename = displayName
+    }
+  }
+
+  private func importDirectory() throws -> URL {
+    let baseURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    let directory = baseURL
+      .appendingPathComponent("RetailFlow ETL", isDirectory: true)
+      .appendingPathComponent("Imports", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return directory
   }
 }
 

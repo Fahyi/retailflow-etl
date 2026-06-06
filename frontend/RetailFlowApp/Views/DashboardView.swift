@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import Foundation
 
 /// Dashboard screen — displays metric cards and Swift Charts visualizations.
 ///
@@ -10,6 +11,7 @@ import Charts
 /// - GET /dashboard/sales-by-product → horizontal bar chart (top 5)
 /// - GET /dashboard/top-customers → bar chart (top 5)
 struct DashboardView: View {
+    @EnvironmentObject private var session: AppSession
     @StateObject private var viewModel = DashboardViewModel()
 
     var body: some View {
@@ -39,14 +41,29 @@ struct DashboardView: View {
         .onAppear {
             viewModel.fetchAll()
         }
+        .onChange(of: session.lastETLCompletedAt) { _ in
+            viewModel.fetchAll()
+        }
     }
 
 
     private var headerSection: some View {
         HStack {
-            Text("Dashboard")
-                .font(.title2)
-                .fontWeight(.bold)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Dashboard")
+                    .font(.title2)
+                    .fontWeight(.bold)
+
+                if let lastRun = session.formattedLastRun() {
+                    Text("Last ETL run: \(lastRun)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text("Run ETL to populate charts and metrics")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
 
             Spacer()
 
@@ -56,6 +73,7 @@ struct DashboardView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .buttonStyle(.bordered)
+            .keyboardShortcut("r", modifiers: .command)
             .disabled(viewModel.isLoading)
         }
         .padding(16)
@@ -68,6 +86,10 @@ struct DashboardView: View {
                 // Metric Cards
                 if let summary = viewModel.summary {
                     metricCardsSection(summary: summary)
+                }
+
+                if let log = viewModel.latestLog ?? session.latestLog {
+                    pipelineQualitySection(log: log)
                 }
 
                 // Business Insight
@@ -143,6 +165,111 @@ struct DashboardView: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(color.opacity(0.2), lineWidth: 1)
         )
+    }
+
+
+    private func pipelineQualitySection(log: ETLLogResponse) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.shield.fill")
+                    .foregroundColor(.green)
+
+                Text("Pipeline Quality")
+                    .font(.headline)
+
+                Text("\(retentionPercent(log: log)) retained")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.green.opacity(0.12))
+                    .foregroundColor(.green)
+                    .clipShape(Capsule())
+
+                Spacer()
+
+                Text("Latest ETL run")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+                qualityStat(
+                    title: "Extracted",
+                    value: viewModel.formatNumber(log.orders_extracted),
+                    icon: "tray.and.arrow.down.fill",
+                    color: .blue
+                )
+                qualityStat(
+                    title: "Loaded",
+                    value: viewModel.formatNumber(log.final_loaded),
+                    icon: "checkmark.circle.fill",
+                    color: .green
+                )
+                qualityStat(
+                    title: "Duplicates",
+                    value: viewModel.formatNumber(log.duplicates_removed),
+                    icon: "doc.on.doc.fill",
+                    color: .indigo
+                )
+                qualityStat(
+                    title: "Cancelled",
+                    value: viewModel.formatNumber(log.cancelled_filtered),
+                    icon: "minus.circle.fill",
+                    color: .orange
+                )
+                qualityStat(
+                    title: "Invalid",
+                    value: viewModel.formatNumber(log.invalid_rows),
+                    icon: "exclamationmark.triangle.fill",
+                    color: log.invalid_rows > 0 ? .red : .green
+                )
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.platformControlBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.green.opacity(0.18), lineWidth: 1)
+        )
+    }
+
+    private func qualityStat(title: String, value: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.caption)
+                .foregroundColor(color)
+                .frame(width: 16)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value)
+                    .font(.headline)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Text(title)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.platformWindowBackground.opacity(0.6))
+        )
+    }
+
+    private func retentionPercent(log: ETLLogResponse) -> String {
+        guard log.orders_extracted > 0 else { return "0%" }
+        let retained = Double(log.final_loaded) / Double(log.orders_extracted) * 100
+        return String(format: "%.1f%%", retained)
     }
 
 

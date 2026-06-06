@@ -5,6 +5,7 @@ import SwiftUI
 /// Fetches the latest log entry from GET /etl/log and shows extraction
 /// counts, transformation stats, and the final load result in a structured layout.
 struct ETLLogView: View {
+  @EnvironmentObject private var session: AppSession
   @StateObject private var viewModel = ETLLogViewModel()
 
   var body: some View {
@@ -18,11 +19,12 @@ struct ETLLogView: View {
         Spacer()
 
         Button {
-          viewModel.fetchLog()
+          viewModel.fetchLog(session: session)
         } label: {
           Label("Refresh", systemImage: "arrow.clockwise")
         }
         .buttonStyle(.bordered)
+        .keyboardShortcut("r", modifiers: .command)
         .disabled(viewModel.isLoading)
       }
       .padding(16)
@@ -47,7 +49,10 @@ struct ETLLogView: View {
       }
     }
     .onAppear {
-      viewModel.fetchLog()
+      viewModel.fetchLog(session: session)
+    }
+    .onChange(of: session.lastETLCompletedAt) { _ in
+      viewModel.fetchLog(session: session)
     }
   }
 
@@ -180,7 +185,7 @@ struct ETLLogView: View {
         .multilineTextAlignment(.center)
 
       Button("Retry") {
-        viewModel.fetchLog()
+        viewModel.fetchLog(session: session)
       }
       .buttonStyle(.bordered)
     }

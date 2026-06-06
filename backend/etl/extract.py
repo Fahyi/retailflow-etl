@@ -6,8 +6,14 @@ missing, a ValueError is raised immediately with a descriptive message
 listing the missing columns and the file they belong to.
 """
 
+import os
+from pathlib import Path
+
 import pandas as pd
 from typing import Dict, Any, Tuple
+
+
+MAX_CSV_BYTES = int(os.getenv("RETAILFLOW_MAX_CSV_BYTES", str(50 * 1024 * 1024)))
 
 
 # Required columns per CSV file (from PRD Section 12.1)
@@ -23,6 +29,23 @@ PRODUCTS_REQUIRED_COLUMNS = [
 CUSTOMERS_REQUIRED_COLUMNS = [
     "customer_id", "customer_name", "email",
 ]
+
+
+def validate_csv_file(file_path: str, file_label: str) -> Path:
+    """Validate that an input path points to a readable CSV within size limits."""
+    path = Path(file_path)
+
+    if not path.is_file():
+        raise FileNotFoundError(file_path)
+
+    if path.suffix.lower() != ".csv":
+        raise ValueError(f"{file_label} must be a .csv file")
+
+    if path.stat().st_size > MAX_CSV_BYTES:
+        max_mb = MAX_CSV_BYTES // (1024 * 1024)
+        raise ValueError(f"{file_label} exceeds the {max_mb} MB CSV size limit")
+
+    return path
 
 
 def extract_csv(
@@ -45,7 +68,8 @@ def extract_csv(
         FileNotFoundError: If the file does not exist.
         ValueError: If any required columns are missing from the file.
     """
-    df = pd.read_csv(file_path)
+    path = validate_csv_file(file_path, file_label)
+    df = pd.read_csv(path)
 
     df.columns = df.columns.str.strip().str.lower()
 

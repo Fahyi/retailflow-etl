@@ -3,8 +3,8 @@ import Foundation
 /// ViewModel for the Dashboard screen.
 ///
 /// Fetches all dashboard data from the FastAPI backend in parallel,
-/// then generates a business insight via GET /dashboard/ai-insight.
-/// The backend handles provider selection and rule-based fallback.
+/// then generates a business insight using Apple Foundation Models
+/// with rule-based fallback.
 @MainActor
 class DashboardViewModel: ObservableObject {
 
@@ -14,6 +14,7 @@ class DashboardViewModel: ObservableObject {
     @Published var salesByCategory: [SalesByCategory] = []
     @Published var salesByProduct: [SalesByProduct] = []
     @Published var topCustomers: [TopCustomer] = []
+    @Published var latestLog: ETLLogResponse?
 
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -31,7 +32,7 @@ class DashboardViewModel: ObservableObject {
     var top5Customers: [TopCustomer]   { Array(topCustomers.prefix(5)) }
 
     var insightIsAI: Bool {
-        insightSourceLabel == "Apple Foundation Models"
+        insightSourceLabel == "Apple Intelligence"
     }
 
 
@@ -78,6 +79,7 @@ class DashboardViewModel: ObservableObject {
                 self.salesByCategory = c
                 self.salesByProduct = p
                 self.topCustomers   = cu
+                self.latestLog = try? await APIService.shared.getETLLog()
             } catch {
                 self.errorMessage = error.localizedDescription
             }
@@ -97,20 +99,17 @@ class DashboardViewModel: ObservableObject {
         insightSourceLabel = nil
 
         Task {
-            let contextStr = "Revenue: \(self.summary?.total_revenue ?? 0). Orders: \(self.summary?.total_orders ?? 0). Top Product: \(self.top5Products.first?.product_name ?? "None")."
-            
+            // Build context from current data
+            let context = await BusinessContextBuilder.shared.build()
+
+            // Try Apple Foundation Models first
             do {
-                self.insightText = try await FoundationModelService.shared.generateInsight(context: contextStr)
-                self.insightSourceLabel = "Apple Foundation Models"
+                self.insightText = try await FoundationModelService.shared.generateDashboardInsight(context: context)
+                self.insightSourceLabel = "Apple Intelligence"
             } catch {
-                if let sum = self.summary {
-                    self.insightText = await RuleBasedFallbackService.shared.generateInsight(
-                        summary: sum,
-                        topProduct: self.top5Products.first,
-                        topCategory: self.salesByCategory.first
-                    )
-                    self.insightSourceLabel = "Rule-Based Fallback"
-                }
+                // Fall back to rule-based
+                self.insightText = await RuleBasedFallbackService.shared.generateDashboardInsight(context: context)
+                self.insightSourceLabel = "Rule-Based Summary"
             }
             self.isLoadingInsight = false
         }

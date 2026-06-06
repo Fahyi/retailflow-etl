@@ -37,6 +37,13 @@ class ETLRunResponse(BaseModel):
     message: str = Field(..., examples=["ETL pipeline completed successfully. 460 rows loaded."])
 
 
+class SampleDataPathsResponse(BaseModel):
+    """Response for GET /sample-data/paths."""
+    orders_path: str = Field(..., description="Absolute path to sample orders.csv")
+    products_path: str = Field(..., description="Absolute path to sample products.csv")
+    customers_path: str = Field(..., description="Absolute path to sample customers.csv")
+
+
 class ETLLogResponse(BaseModel):
     """Response for GET /etl/log — the most recent ETL log entry."""
     id: int
@@ -122,5 +129,4 @@ class PreviewResponse(BaseModel):
 class ErrorResponse(BaseModel):
     """Standard error response shape."""
     detail: str = Field(..., examples=["Missing required columns in orders.csv: ['order_id', 'price']"])
-
 

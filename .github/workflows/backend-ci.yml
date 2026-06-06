@@ -1,0 +1,39 @@
+name: Backend CI
+
+on:
+  push:
+    branches: ["main", "feature/**", "codex/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  backend-tests:
+    name: Backend tests and sample ETL
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Run backend test suite
+        working-directory: backend
+        run: python -m pytest
+
+      - name: Run sample ETL smoke test
+        working-directory: backend
+        run: |
+          python run_etl.py \
+            --orders sample_data/orders.csv \
+            --products sample_data/products.csv \
+            --customers sample_data/customers.csv \
+            --db /tmp/retailflow-ci.db

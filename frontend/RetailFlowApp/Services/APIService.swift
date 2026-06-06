@@ -58,6 +58,11 @@ actor APIService {
         return try await get(endpoint: "/etl/log")
     }
 
+    /// Fetch canonical sample CSV paths from the local backend.
+    func getSampleDataPaths() async throws -> SampleDataPathsResponse {
+        return try await get(endpoint: "/sample-data/paths")
+    }
+
 
     /// Fetch dashboard summary metrics.
     func getDashboardSummary() async throws -> DashboardSummary {

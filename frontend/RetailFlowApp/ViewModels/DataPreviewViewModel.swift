@@ -11,12 +11,6 @@ class DataPreviewViewModel: ObservableObject {
     /// Currently selected CSV tab.
     @Published var selectedTab: PreviewTab = .orders
 
-    /// File paths passed from the ImportViewModel or set manually.
-    @Published var ordersPath: String?
-    @Published var productsPath: String?
-    @Published var customersPath: String?
-
-
     @Published var ordersPreview: PreviewResponse?
     @Published var productsPreview: PreviewResponse?
     @Published var customersPreview: PreviewResponse?
@@ -24,6 +18,7 @@ class DataPreviewViewModel: ObservableObject {
 
     @Published var isLoading = false
     @Published var errorMessage: String?
+    private var activeRequestID: UUID?
 
     /// The preview data for the currently selected tab.
     var currentPreview: PreviewResponse? {
@@ -34,47 +29,79 @@ class DataPreviewViewModel: ObservableObject {
         }
     }
 
-    /// The file path for the currently selected tab.
-    var currentPath: String? {
-        switch selectedTab {
-        case .orders: return ordersPath
-        case .products: return productsPath
-        case .customers: return customersPath
+    /// Whether the current tab has a file path set.
+    func hasCurrentPath(session: AppSession) -> Bool {
+        path(for: selectedTab, session: session) != nil
+    }
+
+
+    func path(for tab: PreviewTab, session: AppSession) -> String? {
+        switch tab {
+        case .orders: return session.ordersPath
+        case .products: return session.productsPath
+        case .customers: return session.customersPath
         }
     }
 
-    /// Whether the current tab has a file path set.
-    var hasCurrentPath: Bool {
-        currentPath != nil
+    func filename(for tab: PreviewTab, session: AppSession) -> String? {
+        session.filename(for: tab.fileType)
     }
 
-
-    /// Set file paths from the import screen (convenience).
-    func setFilePaths(orders: String?, products: String?, customers: String?) {
-        self.ordersPath = orders
-        self.productsPath = products
-        self.customersPath = customers
+    func importCSV(_ url: URL, session: AppSession) throws {
+        try session.importCSV(url, for: selectedTab.fileType)
+        clearPreview(for: selectedTab)
     }
 
     /// Fetch preview data for the currently selected tab.
-    func fetchCurrentPreview() {
-        guard let path = currentPath else { return }
+    func fetchCurrentPreview(session: AppSession) {
+        let tab = selectedTab
+        guard let path = path(for: tab, session: session) else { return }
+        let requestID = UUID()
+        activeRequestID = requestID
         isLoading = true
         errorMessage = nil
 
         Task {
             do {
                 let preview: PreviewResponse
-                switch selectedTab {
+                switch tab {
                 case .orders:
                     preview = try await APIService.shared.previewOrders(path: path)
+                    guard self.activeRequestID == requestID else { return }
                     self.ordersPreview = preview
                 case .products:
                     preview = try await APIService.shared.previewProducts(path: path)
+                    guard self.activeRequestID == requestID else { return }
                     self.productsPreview = preview
                 case .customers:
                     preview = try await APIService.shared.previewCustomers(path: path)
+                    guard self.activeRequestID == requestID else { return }
                     self.customersPreview = preview
+                }
+            } catch {
+                guard self.activeRequestID == requestID else { return }
+                self.errorMessage = error.localizedDescription
+            }
+            guard self.activeRequestID == requestID else { return }
+            self.isLoading = false
+        }
+    }
+
+    /// Fetch preview data for all tabs that have paths.
+    func fetchAll(session: AppSession) {
+        isLoading = true
+        errorMessage = nil
+
+        Task {
+            do {
+                if let path = session.ordersPath {
+                    self.ordersPreview = try await APIService.shared.previewOrders(path: path)
+                }
+                if let path = session.productsPath {
+                    self.productsPreview = try await APIService.shared.previewProducts(path: path)
+                }
+                if let path = session.customersPath {
+                    self.customersPreview = try await APIService.shared.previewCustomers(path: path)
                 }
             } catch {
                 self.errorMessage = error.localizedDescription
@@ -83,26 +110,11 @@ class DataPreviewViewModel: ObservableObject {
         }
     }
 
-    /// Fetch preview data for all tabs that have paths.
-    func fetchAll() {
-        isLoading = true
-        errorMessage = nil
-
-        Task {
-            do {
-                if let path = ordersPath {
-                    self.ordersPreview = try await APIService.shared.previewOrders(path: path)
-                }
-                if let path = productsPath {
-                    self.productsPreview = try await APIService.shared.previewProducts(path: path)
-                }
-                if let path = customersPath {
-                    self.customersPreview = try await APIService.shared.previewCustomers(path: path)
-                }
-            } catch {
-                self.errorMessage = error.localizedDescription
-            }
-            self.isLoading = false
+    func clearPreview(for tab: PreviewTab) {
+        switch tab {
+        case .orders: ordersPreview = nil
+        case .products: productsPreview = nil
+        case .customers: customersPreview = nil
         }
     }
 }
@@ -120,6 +132,14 @@ enum PreviewTab: String, CaseIterable, Identifiable {
         case .orders: return "cart.fill"
         case .products: return "shippingbox.fill"
         case .customers: return "person.2.fill"
+        }
+    }
+
+    var fileType: CSVFileType {
+        switch self {
+        case .orders: return .orders
+        case .products: return .products
+        case .customers: return .customers
         }
     }
 }

@@ -6,25 +6,8 @@ import Foundation
 /// ETL pipeline via the API, and tracks loading/success/error states.
 @MainActor
 class ImportViewModel: ObservableObject {
-
-
-    /// Selected file path for each CSV type. Nil means not yet selected.
-    @Published var ordersPath: String?
-    @Published var productsPath: String?
-    @Published var customersPath: String?
-
-    /// Display name of each selected file (just the filename, not full path).
-    var ordersFilename: String? { ordersPath.map { URL(fileURLWithPath: $0).lastPathComponent } }
-    var productsFilename: String? { productsPath.map { URL(fileURLWithPath: $0).lastPathComponent } }
-    var customersFilename: String? { customersPath.map { URL(fileURLWithPath: $0).lastPathComponent } }
-
-    /// Whether all three files have been selected.
-    var allFilesSelected: Bool {
-        ordersPath != nil && productsPath != nil && customersPath != nil
-    }
-
-
     @Published var isRunning = false
+    @Published var isLoadingSample = false
     @Published var showSuccess = false
     @Published var successMessage = ""
     @Published var showError = false
@@ -32,40 +15,47 @@ class ImportViewModel: ObservableObject {
 
 
     /// Set the file path for a given CSV type.
-    func setFile(_ url: URL, for type: CSVFileType) {
-        // Start accessing the security-scoped resource for sandboxed apps
-        let didAccess = url.startAccessingSecurityScopedResource()
-
-        let path = url.path
-
-        switch type {
-        case .orders:
-            ordersPath = path
-        case .products:
-            productsPath = path
-        case .customers:
-            customersPath = path
-        }
-
-        if didAccess {
-            url.stopAccessingSecurityScopedResource()
+    func setFile(_ url: URL, for type: CSVFileType, session: AppSession) {
+        do {
+            try session.importCSV(url, for: type)
+        } catch {
+            errorMessage = "Could not import \(type.rawValue) CSV: \(error.localizedDescription)"
+            showError = true
         }
     }
 
     /// Clear all selected files and reset state.
-    func clearAll() {
-        ordersPath = nil
-        productsPath = nil
-        customersPath = nil
+    func clearAll(session: AppSession) {
+        session.clearAllFiles()
         showSuccess = false
         showError = false
     }
 
+    /// Load the canonical demo CSV file paths exposed by the backend.
+    func loadSampleData(session: AppSession) {
+        isLoadingSample = true
+        showSuccess = false
+        showError = false
+
+        Task {
+            do {
+                let paths = try await APIService.shared.getSampleDataPaths()
+                session.useSampleData(paths)
+                self.successMessage = "Sample data selected. You can preview it or run ETL."
+                self.showSuccess = true
+            } catch {
+                self.errorMessage = error.localizedDescription
+                self.showError = true
+            }
+            self.isLoadingSample = false
+        }
+    }
+
     /// Trigger the ETL pipeline by calling POST /etl/run.
-    func runETL() {
-        guard let orders = ordersPath,
-              let products = productsPath,
-              let customers = customersPath else { return }
+    func runETL(session: AppSession) {
+        guard let orders = session.ordersPath,
+              let products = session.productsPath,
+              let customers = session.customersPath else { return }
 
         isRunning = true
         showSuccess = false
@@ -79,6 +69,8 @@ class ImportViewModel: ObservableObject {
                     customersPath: customers
                 )
                 self.successMessage = response.message
+                session.markETLSucceeded(response)
+                session.latestLog = try? await APIService.shared.getETLLog()
                 self.showSuccess = true
             } catch {
                 self.errorMessage = error.localizedDescription

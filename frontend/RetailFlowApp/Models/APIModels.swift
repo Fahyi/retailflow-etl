@@ -22,6 +22,12 @@ struct ETLRunResponse: Codable {
     let message: String
 }
 
+struct SampleDataPathsResponse: Codable {
+    let orders_path: String
+    let products_path: String
+    let customers_path: String
+}
+
 struct ETLLogResponse: Codable, Identifiable {
     let id: Int
     let run_timestamp: String
@@ -73,13 +79,6 @@ struct TopCustomer: Codable, Identifiable {
 }
 
 
-/// Response for GET /dashboard/ai-insight.
-/// provider_used: "ollama" | "openrouter" | "rule_based"
-struct AIInsightResponse: Codable {
-    let insight: String
-    let provider_used: String
-    let is_fallback: Bool
-}
 
 
 struct PreviewOrdersRequest: Codable {
@@ -156,27 +155,6 @@ enum AnyCodableValue: Codable, CustomStringConvertible {
 }
 
 
-
-struct AITestConnectionResponse: Codable {
-    let status: String
-    let message: String
-}
-
-
-struct AIChatMessage: Codable {
-    let role: String
-    let content: String
-}
-
-struct AIChatRequest: Codable {
-    let message: String
-    let history: [AIChatMessage]
-}
-
-struct AIChatResponse: Codable {
-    let reply: String
-    let blocked_by_guardrail: Bool
-}
 
 
 struct APIErrorResponse: Codable {

@@ -85,6 +85,15 @@ class TestPreviewOrders:
         assert response.status_code == 400
         assert "File not found" in response.json()["detail"]
 
+    def test_non_csv_file_returns_400(self, sample_csv_dir):
+        path = os.path.join(sample_csv_dir, "orders.txt")
+        with open(path, "w") as f:
+            f.write("order_id\nO001\n")
+
+        response = client.post("/preview/orders", json={"orders_path": path})
+        assert response.status_code == 400
+        assert "must be a .csv file" in response.json()["detail"]
+
     def test_missing_columns_detected(self, bad_orders_csv):
         response = client.post("/preview/orders", json={"orders_path": bad_orders_csv})
         assert response.status_code == 200
@@ -93,6 +102,24 @@ class TestPreviewOrders:
         assert "product_id" in missing
         assert "quantity" in missing
         assert "price" in missing
+
+    def test_whitespace_only_required_field_counts_as_invalid(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orders_df = pd.DataFrame({
+                "order_id": ["O001", "   "],
+                "customer_id": ["C001", "C002"],
+                "product_id": ["P001", "P002"],
+                "quantity": [1, 2],
+                "price": [9.99, 19.99],
+                "order_date": ["2024-01-01", "2024-01-02"],
+                "status": ["completed", "completed"],
+            })
+            path = os.path.join(tmpdir, "orders.csv")
+            orders_df.to_csv(path, index=False)
+
+            response = client.post("/preview/orders", json={"orders_path": path})
+            data = response.json()
+            assert data["invalid_rows_count"] == 1
 
     def test_max_50_rows(self):
         """Preview should return at most 50 rows even for large files."""

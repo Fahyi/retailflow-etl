@@ -10,6 +10,36 @@ import pandas as pd
 from typing import Dict, Any, Tuple
 
 
+def _strip_string_values(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    """Trim whitespace from string-like columns that participate in validation or joins."""
+    df = df.copy()
+    for col in columns:
+        if col in df.columns:
+            df[col] = df[col].apply(lambda value: value.strip() if isinstance(value, str) else value)
+    return df
+
+
+def _dedupe_dimension_table(df: pd.DataFrame, key: str, label: str) -> pd.DataFrame:
+    """
+    Remove exact duplicate dimension rows and reject conflicting duplicate keys.
+
+    Product and customer tables are expected to have one row per ID. If a
+    duplicate key survives after exact duplicate removal, joins would multiply
+    orders and corrupt revenue metrics.
+    """
+    df = df.drop_duplicates().copy()
+    duplicated_keys = df[df[key].duplicated(keep=False)][key].dropna().astype(str).unique()
+
+    if len(duplicated_keys) > 0:
+        examples = ", ".join(sorted(duplicated_keys)[:5])
+        raise ValueError(
+            f"Duplicate {key} values in {label}: {examples}. "
+            f"Each {key} must map to exactly one row."
+        )
+
+    return df
+
+
 def remove_duplicates(df: pd.DataFrame, stats: Dict[str, int]) -> pd.DataFrame:
     """Remove duplicate orders by order_id, keeping the first occurrence."""
     before = len(df)
@@ -29,14 +59,44 @@ def drop_invalid_rows(df: pd.DataFrame, stats: Dict[str, int]) -> pd.DataFrame:
     before = len(df)
 
     # Make a copy to avoid SettingWithCopyWarning when modifying columns
-    df = df.copy()
+    df = _strip_string_values(df, critical_fields)
 
-    # Replace empty strings with NaN so dropna catches them
+    # Replace empty or whitespace-only strings with NaN so dropna catches them
     for col in critical_fields:
-        df[col] = df[col].replace("", pd.NA)
+        df[col] = df[col].replace(r"^\s*$", pd.NA, regex=True)
 
     df = df.dropna(subset=critical_fields)
     stats["invalid_nulls_dropped"] = before - len(df)
+    return df
+
+
+def validate_numeric_fields(df: pd.DataFrame, stats: Dict[str, int]) -> pd.DataFrame:
+    """
+    Convert and validate numeric order fields before revenue calculation.
+
+    Quantity must be a positive whole number. Price must be a non-negative
+    number, allowing legitimate zero-price promotions while rejecting
+    malformed or negative values.
+    """
+    before = len(df)
+    df = df.copy()
+
+    quantity = pd.to_numeric(df["quantity"], errors="coerce")
+    price = pd.to_numeric(df["price"], errors="coerce")
+
+    invalid_mask = (
+        quantity.isna()
+        | price.isna()
+        | (quantity <= 0)
+        | (quantity % 1 != 0)
+        | (price < 0)
+    )
+
+    df = df[~invalid_mask].copy()
+    df["quantity"] = quantity[~invalid_mask].astype(int)
+    df["price"] = price[~invalid_mask].astype(float)
+
+    stats["invalid_numeric_dropped"] = before - len(df)
     return df
 
 
@@ -82,10 +142,14 @@ def join_products(
     product record are excluded and counted.
     """
     before = len(df)
+    df = _strip_string_values(df, ["product_id"])
+    products_df = _strip_string_values(products_df, ["product_id", "product_name", "category"])
+    products_df = _dedupe_dimension_table(products_df, "product_id", "products.csv")
     df = df.merge(
         products_df[["product_id", "product_name", "category"]],
         on="product_id",
         how="inner",
+        validate="many_to_one",
     )
     stats["unmatched_products_dropped"] = before - len(df)
     return df
@@ -101,10 +165,14 @@ def join_customers(
     customer record are excluded and counted.
     """
     before = len(df)
+    df = _strip_string_values(df, ["customer_id"])
+    customers_df = _strip_string_values(customers_df, ["customer_id", "customer_name", "email"])
+    customers_df = _dedupe_dimension_table(customers_df, "customer_id", "customers.csv")
     df = df.merge(
         customers_df[["customer_id", "customer_name", "email"]],
         on="customer_id",
         how="inner",
+        validate="many_to_one",
     )
     stats["unmatched_customers_dropped"] = before - len(df)
     return df
@@ -213,9 +281,24 @@ def transform_all(
     """
     stats: Dict[str, Any] = {}
 
+    orders_df = _strip_string_values(
+        orders_df,
+        ["order_id", "customer_id", "product_id", "quantity", "price", "order_date", "status"],
+    )
+    products_df = _strip_string_values(
+        products_df,
+        ["product_id", "product_name", "category"],
+    )
+    customers_df = _strip_string_values(
+        customers_df,
+        ["customer_id", "customer_name", "email"],
+    )
+
     df = remove_duplicates(orders_df, stats)
 
     df = drop_invalid_rows(df, stats)
+
+    df = validate_numeric_fields(df, stats)
 
     df = filter_cancelled(df, stats)
 
@@ -230,6 +313,7 @@ def transform_all(
     # Compute total invalid rows (sum of all exclusions except duplicates and cancellations)
     stats["invalid_rows"] = (
         stats.get("invalid_nulls_dropped", 0)
+        + stats.get("invalid_numeric_dropped", 0)
         + stats.get("unparseable_dates_dropped", 0)
         + stats.get("unmatched_products_dropped", 0)
         + stats.get("unmatched_customers_dropped", 0)

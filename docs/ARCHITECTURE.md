@@ -70,12 +70,12 @@ The SwiftUI app handles all user interaction and presentation:
 
 | Responsibility | Module | Description |
 |----------------|--------|-------------|
-| App Entry | `RetailFlowApp.swift` | Health check on launch, tab navigation |
-| File Import | `ImportDataView` + `ImportViewModel` | macOS file picker, ETL trigger |
+| App Entry | `RetailFlowApp.swift` | Health check on launch, tab navigation, shared `AppSession` state |
+| File Import | `ImportDataView` + `ImportViewModel` | macOS file picker, one-click sample data loading, app-managed CSV copy, ETL trigger |
 | ETL Monitoring | `ETLLogView` + `ETLLogViewModel` | Display pipeline audit trail |
-| Data Preview | `DataPreviewView` + `DataPreviewViewModel` | Browse raw CSV data |
+| Data Preview | `DataPreviewView` + `DataPreviewViewModel` | Browse selected CSV data using shared import state |
 | Dashboard | `DashboardView` + `DashboardViewModel` | Metric cards, Swift Charts, business insight |
-| AI Assistant | `AssistantView` + `AssistantViewModel` | Chat interface with guardrails |
+| AI Assistant | `AssistantView` + `AssistantViewModel` | Guided topic interface with guardrails |
 | HTTP Client | `APIService` | URLSession-based REST client |
 | Prompt Safety | `AssistantGuardrail` | Blocks unsupported questions before AI processing |
 | On-Device AI | `FoundationModelService` | Apple Foundation Models integration |
@@ -92,6 +92,7 @@ View (SwiftUI)  →  ViewModel (@MainActor, ObservableObject)  →  Service (API
 - **Views** declare the UI layout and bind to ViewModel published properties.
 - **ViewModels** manage state, call services, and expose computed properties.
 - **Services** handle HTTP requests and AI inference.
+- **AppSession** shares selected CSV paths, sample-data state, latest ETL status, and latest ETL log across tabs. User-selected CSVs are copied into Application Support before the backend receives a path, while the demo sample loader asks FastAPI for canonical `backend/sample_data/` paths.
 
 ---
 
@@ -197,6 +198,9 @@ sequenceDiagram
 
     App->>API: GET /health
     API-->>App: {"status": "ok"}
+
+    App->>API: GET /sample-data/paths
+    API-->>App: {orders_path, products_path, customers_path}
 
     App->>API: POST /etl/run {paths}
     API->>API: Extract → Transform → Load

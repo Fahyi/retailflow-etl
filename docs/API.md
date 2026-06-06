@@ -48,7 +48,7 @@ All three paths are required and must be absolute file system paths.
 ```json
 {
   "status": "success",
-  "message": "ETL pipeline completed successfully. 462 rows loaded."
+  "message": "ETL pipeline completed successfully. 460 rows loaded."
 }
 ```
 
@@ -57,7 +57,9 @@ All three paths are required and must be absolute file system paths.
 | Status | Condition | Example |
 |--------|-----------|---------|
 | `400` | File not found | `{"detail": "File not found for orders_path: /bad/path.csv"}` |
+| `422` | Non-CSV file | `{"detail": "orders.csv must be a .csv file"}` |
 | `422` | Missing required columns | `{"detail": "Missing required columns in orders.csv: ['order_id', 'price']"}` |
+| `422` | Transformation validation error | `{"detail": "Transformation validation error: Duplicate product_id values in products.csv: P001. Each product_id must map to exactly one row."}` |
 | `500` | Unexpected pipeline error | `{"detail": "Transformation error: ..."}` |
 
 ---
@@ -75,10 +77,10 @@ Return the most recent ETL pipeline run log entry.
   "orders_extracted": 539,
   "products_extracted": 20,
   "customers_extracted": 50,
-  "duplicates_removed": 30,
-  "cancelled_filtered": 25,
-  "invalid_rows": 22,
-  "final_loaded": 462,
+  "duplicates_removed": 10,
+  "cancelled_filtered": 55,
+  "invalid_rows": 14,
+  "final_loaded": 460,
   "status": "success",
   "error_message": null
 }
@@ -92,6 +94,30 @@ Return the most recent ETL pipeline run log entry.
 
 ---
 
+## Sample Data Endpoint
+
+### `GET /sample-data/paths`
+
+Return absolute paths to the canonical sample CSV files used by the portfolio demo. The SwiftUI app uses this endpoint for the **Use Sample Data** button.
+
+**Response:** `200 OK`
+
+```json
+{
+  "orders_path": "/absolute/path/to/backend/sample_data/orders.csv",
+  "products_path": "/absolute/path/to/backend/sample_data/products.csv",
+  "customers_path": "/absolute/path/to/backend/sample_data/customers.csv"
+}
+```
+
+**Error Responses:**
+
+| Status | Condition | Example |
+|--------|-----------|---------|
+| `500` | Sample files missing | `{"detail": "Sample CSV files missing: /path/to/orders.csv"}` |
+
+---
+
 ## Dashboard Endpoints
 
 ### `GET /dashboard/summary`
@@ -102,9 +128,9 @@ Returns key business metrics computed from the cleaned order data.
 
 ```json
 {
-  "total_revenue": 24531.47,
-  "total_orders": 462,
-  "average_order_value": 53.1
+  "total_revenue": 61409.59,
+  "total_orders": 460,
+  "average_order_value": 133.5
 }
 ```
 
@@ -121,14 +147,14 @@ Returns monthly aggregated sales data, sorted chronologically.
 ```json
 [
   {
-    "year_month": "2025-01",
-    "total_revenue": 3420.50,
-    "order_count": 65
+    "year_month": "2024-10",
+    "total_revenue": 7131.53,
+    "order_count": 55
   },
   {
-    "year_month": "2025-02",
-    "total_revenue": 4102.30,
-    "order_count": 78
+    "year_month": "2024-11",
+    "total_revenue": 5699.15,
+    "order_count": 44
   }
 ]
 ```
@@ -146,16 +172,16 @@ Returns product aggregations sorted by revenue descending.
 ```json
 [
   {
-    "product_id": "P001",
-    "product_name": "Wireless Mouse",
-    "total_revenue": 4200.00,
-    "total_quantity": 120
+    "product_id": "P005",
+    "product_name": "Noise Cancelling Headphones",
+    "total_revenue": 14476.48,
+    "total_quantity": 77
   },
   {
-    "product_id": "P005",
-    "product_name": "USB-C Hub",
-    "total_revenue": 3850.00,
-    "total_quantity": 95
+    "product_id": "P002",
+    "product_name": "Mechanical Keyboard",
+    "total_revenue": 5778.00,
+    "total_quantity": 69
   }
 ]
 ```
@@ -172,11 +198,11 @@ Returns category aggregations sorted by revenue descending.
 [
   {
     "category": "Electronics",
-    "total_revenue": 12500.00
+    "total_revenue": 29012.02
   },
   {
     "category": "Fashion",
-    "total_revenue": 5200.00
+    "total_revenue": 12143.05
   }
 ]
 ```
@@ -192,16 +218,16 @@ Returns customer aggregations sorted by order count descending.
 ```json
 [
   {
-    "customer_id": "C001",
-    "customer_name": "John Smith",
-    "order_count": 15,
-    "total_spent": 820.50
+    "customer_id": "C019",
+    "customer_name": "Bayu Aditya",
+    "order_count": 16,
+    "total_spent": 1659.57
   },
   {
-    "customer_id": "C012",
-    "customer_name": "Jane Doe",
-    "order_count": 12,
-    "total_spent": 654.30
+    "customer_id": "C045",
+    "customer_name": "Hendri Saputra",
+    "order_count": 15,
+    "total_spent": 2846.51
   }
 ]
 ```
@@ -250,6 +276,7 @@ Preview endpoints read directly from the original CSV files (not from SQLite) an
 | Status | Condition | Example |
 |--------|-----------|---------|
 | `400` | File not found | `{"detail": "File not found for orders_path: /bad/path.csv"}` |
+| `400` | Non-CSV file or file too large | `{"detail": "orders_path must be a .csv file"}` |
 | `400` | Unreadable file | `{"detail": "Failed to read orders_path: ..."}` |
 
 ---
@@ -302,8 +329,8 @@ Preview endpoints read directly from the original CSV files (not from SQLite) an
   "rows": [
     {
       "customer_id": "C001",
-      "customer_name": "John Smith",
-      "email": "john@example.com"
+      "customer_name": "Andi Pratama",
+      "email": "andi@email.com"
     }
   ],
   "total_rows": 50,
@@ -334,7 +361,7 @@ All error responses follow the same structure:
 | `400` | Bad request (missing file, unreadable CSV) |
 | `404` | Resource not found (no ETL log entries) |
 | `422` | Validation error (missing required CSV columns) |
-| `500` | Internal server error (unexpected pipeline failure) |
+| `500` | Internal server error (unexpected pipeline failure or missing sample files) |
 
 ---
 
@@ -343,6 +370,9 @@ All error responses follow the same structure:
 ```bash
 # Health check
 curl http://127.0.0.1:8000/health
+
+# Sample CSV paths
+curl http://127.0.0.1:8000/sample-data/paths
 
 # Run ETL
 curl -X POST http://127.0.0.1:8000/etl/run \

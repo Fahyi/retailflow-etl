@@ -1029,21 +1029,6 @@ The roadmap is organized in phases. MVP Core phases must be completed and workin
 
 ---
 
-AI Provider Configuration
-
-Users can choose the AI provider used for Business Insight and RetailFlow Assistant.
-
-Supported providers:
-1. Ollama Local
-2. OpenRouter Cloud
-
-Ollama is used for local/private AI inference.
-OpenRouter is used for cloud-based access to multiple AI models.
-
-The system must keep rule-based fallback if the selected provider fails.
-The system must apply guardrails before sending questions to any AI provider.
-API keys must not be stored in frontend code or committed to GitHub.
-
-
 
 *End of PRD — RetailFlow ETL v2.0*
+

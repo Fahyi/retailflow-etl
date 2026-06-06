@@ -6,6 +6,7 @@ import pytest
 from etl.transform import (
     remove_duplicates,
     drop_invalid_rows,
+    validate_numeric_fields,
     filter_cancelled,
     standardize_dates,
     join_products,
@@ -77,6 +78,46 @@ class TestDropInvalidRows:
         result = drop_invalid_rows(df, stats)
         assert len(result) == 1
         assert stats["invalid_nulls_dropped"] == 0
+
+    def test_drops_whitespace_only_critical_fields(self):
+        df = pd.DataFrame({
+            "order_id": ["O001", "   "],
+            "customer_id": ["C001", "C002"],
+            "product_id": ["P001", "P002"],
+            "quantity": [2, 1],
+            "price": [10.0, 20.0],
+        })
+        stats = {}
+        result = drop_invalid_rows(df, stats)
+        assert len(result) == 1
+        assert stats["invalid_nulls_dropped"] == 1
+
+
+class TestValidateNumericFields:
+    def test_drops_bad_numeric_values(self):
+        df = pd.DataFrame({
+            "order_id": ["O001", "O002", "O003", "O004", "O005", "O006"],
+            "quantity": ["2", "abc", "0", "-1", "1.5", "3"],
+            "price": ["10.0", "20.0", "30.0", "40.0", "50.0", "free"],
+        })
+        stats = {}
+        result = validate_numeric_fields(df, stats)
+        assert list(result["order_id"]) == ["O001"]
+        assert list(result["quantity"]) == [2]
+        assert list(result["price"]) == [10.0]
+        assert stats["invalid_numeric_dropped"] == 5
+
+    def test_allows_zero_price_promotions(self):
+        df = pd.DataFrame({
+            "order_id": ["O001"],
+            "quantity": ["1"],
+            "price": ["0"],
+        })
+        stats = {}
+        result = validate_numeric_fields(df, stats)
+        assert len(result) == 1
+        assert result["price"].iloc[0] == 0.0
+        assert stats["invalid_numeric_dropped"] == 0
 
 
 class TestFilterCancelled:
@@ -154,6 +195,29 @@ class TestJoinProducts:
         assert len(result) == 1
         assert stats["unmatched_products_dropped"] == 1
 
+    def test_trims_product_ids_before_join(self, sample_products_df):
+        orders = pd.DataFrame({
+            "order_id": ["O001"],
+            "product_id": [" P001 "],
+        })
+        stats = {}
+        result = join_products(orders, sample_products_df, stats)
+        assert len(result) == 1
+        assert result["product_name"].iloc[0] == "Wireless Mouse"
+
+    def test_duplicate_product_ids_raise_error(self):
+        orders = pd.DataFrame({
+            "order_id": ["O001"],
+            "product_id": ["P001"],
+        })
+        products = pd.DataFrame({
+            "product_id": ["P001", "P001"],
+            "product_name": ["Mouse", "Keyboard"],
+            "category": ["Electronics", "Electronics"],
+        })
+        with pytest.raises(ValueError, match="Duplicate product_id"):
+            join_products(orders, products, {})
+
 
 class TestJoinCustomers:
     def test_inner_join_adds_columns(self, sample_customers_df):
@@ -176,6 +240,29 @@ class TestJoinCustomers:
         result = join_customers(orders, sample_customers_df, stats)
         assert len(result) == 1
         assert stats["unmatched_customers_dropped"] == 1
+
+    def test_trims_customer_ids_before_join(self, sample_customers_df):
+        orders = pd.DataFrame({
+            "order_id": ["O001"],
+            "customer_id": [" C001 "],
+        })
+        stats = {}
+        result = join_customers(orders, sample_customers_df, stats)
+        assert len(result) == 1
+        assert result["customer_name"].iloc[0] == "Andi Pratama"
+
+    def test_duplicate_customer_ids_raise_error(self):
+        orders = pd.DataFrame({
+            "order_id": ["O001"],
+            "customer_id": ["C001"],
+        })
+        customers = pd.DataFrame({
+            "customer_id": ["C001", "C001"],
+            "customer_name": ["Andi", "Siti"],
+            "email": ["andi@example.com", "siti@example.com"],
+        })
+        with pytest.raises(ValueError, match="Duplicate customer_id"):
+            join_customers(orders, customers, {})
 
 
 class TestCalculateTotalAmount:
@@ -283,6 +370,7 @@ class TestTransformAll:
 
         # total_amount column should exist
         assert "total_amount" in orders_clean.columns
+        assert orders_clean["total_amount"].notna().all()
 
         # Dates should be in YYYY-MM-DD format
         for date_val in orders_clean["order_date"]:
